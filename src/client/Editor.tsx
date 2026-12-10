@@ -3,28 +3,24 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { defaultKeymap } from '@codemirror/commands';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
-import * as Y from 'yjs';
-import { decode, encode } from '../shared/protocol.ts';
-import { request } from './api.ts';
+import { CollaborationProvider } from './provider.ts';
+import type { SyncStatus } from './provider.ts';
 
 export function Editor({ id, initialState }: { id: string; initialState: string }) {
   const container = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState('Saved to server');
+  const provider = useRef<CollaborationProvider | null>(null);
+  const [status, setStatus] = useState<SyncStatus>({ phase: 'connecting', pending: 0, error: '' });
   const [characters, setCharacters] = useState(0);
+  const [name, setName] = useState(() => `Guest ${Math.floor(Math.random() * 9000) + 1000}`);
+  const [collaborators, setCollaborators] = useState<string[]>([]);
   useEffect(() => {
-    const doc = new Y.Doc();
-    Y.applyUpdate(doc, decode(initialState));
-    const text = doc.getText('content');
-    const onUpdate = () => {
-      setCharacters(text.length);
-      setStatus('Pending changes');
-      void request(`/api/documents/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ update: encode(Y.encodeStateAsUpdate(doc)) }),
-      }).then(() => setStatus('Saved to server'), (error: Error) => setStatus(error.message));
-    };
-    doc.on('update', onUpdate);
+    const connection = new CollaborationProvider({
+      id, initialState, name, baseUrl: window.location.origin,
+      onStatus: setStatus, onPresence: setCollaborators,
+    });
+    provider.current = connection;
+    const text = connection.doc.getText('content');
+    connection.doc.on('update', () => setCharacters(text.length));
     setCharacters(text.length);
     const view = new EditorView({
       parent: container.current!,
@@ -33,15 +29,28 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
         extensions: [
           lineNumbers(), EditorView.lineWrapping,
           keymap.of([...yUndoManagerKeymap, ...defaultKeymap]),
-          yCollab(text, null),
+          yCollab(text, connection.awareness),
           EditorView.contentAttributes.of({ 'aria-label': 'Document content', spellcheck: 'true' }),
         ],
       }),
     });
-    return () => { view.destroy(); doc.destroy(); };
+    return () => { view.destroy(); connection.destroy(); provider.current = null; };
   }, [id, initialState]);
+  const statusText = {
+    connecting: 'Connecting...', syncing: 'Synchronizing...',
+    saved: 'Saved to server', pending: `${status.pending} pending changes`,
+    offline: `Offline - ${status.pending} pending changes`, error: 'Changes not saved',
+  }[status.phase];
   return <>
-    <div className="document-toolbar"><span role="status">{status}</span><span>{characters.toLocaleString()} characters</span></div>
+    <div className="presence">
+      <label>Your name <input aria-label="Your name" value={name} maxLength={32} onChange={(event) => {
+        setName(event.target.value); provider.current?.setName(event.target.value);
+      }} /></label>
+      <span>{collaborators.length} connected</span>
+      {collaborators.map((collaborator, index) => <span className="badge" key={index}>{collaborator}</span>)}
+    </div>
+    {status.error && <div role="alert" className="error">{status.error}</div>}
+    <div className="document-toolbar"><span className={status.phase === 'saved' ? 'saved' : 'pending'} role="status">{statusText}</span><span>{characters.toLocaleString()} characters</span></div>
     <div className="editor" ref={container} />
   </>;
 }

@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as Y from 'yjs';
+import { connect, startServer, waitFor } from './helpers.ts';
+
+test('real clients converge after overlapping insert/delete and remove disconnected presence', async () => {
+  const server = await startServer();
+  const snapshot = server.store.create();
+  const a = connect(server.url, snapshot, 'Alice');
+  const b = connect(server.url, snapshot, 'Bob');
+  try {
+    await waitFor(() => a.status.phase === 'saved' && b.status.phase === 'saved');
+    await waitFor(() => a.names.length === 2 && b.names.length === 2);
+    a.text.insert(0, '0123456789');
+    await waitFor(() => b.text.toString() === '0123456789');
+    a.provider.doc.transact(() => { a.text.delete(2, 4); a.text.insert(2, 'ALPHA'); });
+    b.provider.doc.transact(() => { b.text.delete(1, 4); b.text.insert(1, 'BETA'); });
+    await waitFor(() => a.status.phase === 'saved' && b.status.phase === 'saved' &&
+      a.text.toString() === b.text.toString(), 'Concurrent edits did not converge');
+    assert.match(a.text.toString(), /ALPHA/);
+    assert.match(a.text.toString(), /BETA/);
+    const persisted = new Y.Doc();
+    Y.applyUpdate(persisted, server.store.get(snapshot.id).state);
+    assert.equal(persisted.getText('content').toString(), a.text.toString());
+    persisted.destroy();
+    b.provider.destroy();
+    await waitFor(() => a.names.length === 1, 'Disconnected collaborator remained visible');
+  } finally {
+    a.provider.destroy();
+    b.provider.destroy();
+    await server.close();
+  }
+});
+
+test('a failed database write is not acknowledged, broadcast or stored', async () => {
+  const server = await startServer();
+  const snapshot = server.store.create();
+  const a = connect(server.url, snapshot, 'Alice');
+  const b = connect(server.url, snapshot, 'Bob');
+  try {
+    await waitFor(() => a.status.phase === 'saved' && b.status.phase === 'saved');
+    server.store.merge = () => { throw new Error('Injected disk failure'); };
+    a.text.insert(0, 'NOT SAVED');
+    await waitFor(() => a.status.phase === 'error');
+    assert.equal(a.status.pending, 1);
+    assert.equal(b.text.toString(), '');
+    assert.deepEqual(server.store.get(snapshot.id).state, snapshot.state);
+  } finally {
+    a.provider.destroy();
+    b.provider.destroy();
+    await server.close();
+  }
+});
+
+test('HTTP creates and opens documents and rejects invalid identifiers', async () => {
+  const server = await startServer();
+  try {
+    const created = await fetch(`${server.url}/api/documents`, { method: 'POST' });
+    assert.equal(created.status, 201);
+    const body = await created.json();
+    const opened = await fetch(`${server.url}/api/documents/${body.id}`);
+    assert.equal(opened.status, 200);
+    assert.deepEqual(await opened.json(), body);
+    assert.equal((await fetch(`${server.url}/api/documents/not-an-id`)).status, 400);
+    assert.equal((await fetch(`${server.url}/api/documents/00000000-0000-4000-8000-000000000001`)).status, 404);
+  } finally {
+    await server.close();
+  }
+});

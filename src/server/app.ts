@@ -4,8 +4,9 @@ import express from 'express';
 import type { ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { ZodError } from 'zod';
-import { decode, documentId, encode, updateRequest } from '../shared/protocol.ts';
+import { documentId, encode } from '../shared/protocol.ts';
 import { AppError, DocumentStore } from './store.ts';
+import { attachCollaboration } from './collaboration.ts';
 
 export function createApp(options: { database: string; staticDir?: string }) {
   const store = new DocumentStore(options.database);
@@ -38,12 +39,6 @@ export function createApp(options: { database: string; staticDir?: string }) {
     const snapshot = store.get(documentId.parse(req.params.id));
     res.set('Cache-Control', 'no-store').json({ ...snapshot, state: encode(snapshot.state) });
   });
-  app.put('/api/documents/:id', (req, res) => {
-    const id = documentId.parse(req.params.id);
-    const { update } = updateRequest.parse(req.body);
-    const snapshot = store.merge(id, decode(update));
-    res.json({ ...snapshot, state: encode(snapshot.state) });
-  });
   app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));
   const staticDir = resolve(options.staticDir ?? 'dist');
   app.use(express.static(staticDir));
@@ -58,9 +53,11 @@ export function createApp(options: { database: string; staticDir?: string }) {
   };
   app.use(onError);
   const server = createServer(app);
+  const closeCollaboration = attachCollaboration(server, store);
   return {
     server, store,
     close: async () => {
+      closeCollaboration();
       await new Promise<void>((done, reject) => {
         server.close((error) => error ? reject(error) : done());
         server.closeAllConnections();

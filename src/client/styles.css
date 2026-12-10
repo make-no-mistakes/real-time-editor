@@ -92,8 +92,9 @@ footer span, footer a { display: block; }
 .badge { border-radius: 0.625rem; background: var(--cp-accent-soft); color: var(--cp-accent); padding: 8px 12px; }
 .saved { color: var(--cp-success); }
 .pending { color: var(--cp-text-muted); }
-.yRemoteSelection { background-color: var(--cp-highlight) !important; }
-.yRemoteSelectionHead { border-color: var(--cp-accent) !important; }
+.cm-ySelection { background-color: var(--cp-highlight) !important; }
+.cm-ySelectionCaret { border-color: var(--cp-accent) !important; }
+.cm-ySelectionInfo { color: var(--cp-accent-fg) !important; font-family: inherit !important; }
 @media (max-width: 640px) {
   main { padding: 0 16px; }
   header { min-height: 88px; }
