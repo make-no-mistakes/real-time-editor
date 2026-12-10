@@ -5,6 +5,7 @@ import { defaultKeymap } from '@codemirror/commands';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { CollaborationProvider } from './provider.ts';
 import type { SyncStatus } from './provider.ts';
+import { DEFAULT_TITLE, getDocumentTitle, MAX_TITLE_LENGTH, titleSchema } from '../shared/document.ts';
 
 export function Editor({ id, initialState }: { id: string; initialState: string }) {
   const container = useRef<HTMLDivElement>(null);
@@ -13,12 +14,20 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
   const [characters, setCharacters] = useState(0);
   const [name, setName] = useState(() => `Guest ${Math.floor(Math.random() * 9000) + 1000}`);
   const [collaborators, setCollaborators] = useState<string[]>([]);
+  const [title, setTitle] = useState(DEFAULT_TITLE);
+  const [renaming, setRenaming] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [titleError, setTitleError] = useState('');
+  useEffect(() => { document.title = `${title} - Shared Draft`; }, [title]);
   useEffect(() => {
     const connection = new CollaborationProvider({
       id, initialState, name, baseUrl: window.location.origin,
       onStatus: setStatus, onPresence: setCollaborators,
     });
     provider.current = connection;
+    const updateTitle = () => setTitle(getDocumentTitle(connection.doc));
+    connection.doc.getMap('metadata').observe(updateTitle);
+    updateTitle();
     const online = () => connection.setOnline(navigator.onLine);
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (connection.pending > 0) { event.preventDefault(); event.returnValue = ''; }
@@ -54,7 +63,31 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
     saved: 'Saved to server', pending: `${status.pending} pending changes`,
     offline: `Offline / reconnecting - ${status.pending} pending changes`, error: 'Changes not saved',
   }[status.phase];
+  function rename(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = titleSchema.safeParse(titleDraft);
+    if (!result.success || !provider.current) {
+      setTitleError('Enter a title of 1-120 characters without control characters.');
+      return;
+    }
+    provider.current.doc.getMap('metadata').set('title', result.data);
+    setTitleError('');
+    setRenaming(false);
+  }
   return <>
+    <div className="workspace-heading">
+      <div className="eyebrow">SHARED DOCUMENT</div>
+      <div className="title-row"><h1>{title}</h1>
+        <button onClick={() => { setTitleDraft(title); setTitleError(''); setRenaming(true); }}>Rename</button>
+      </div>
+      {renaming && <form className="rename-form" onSubmit={rename}>
+        <label>Document title <input autoFocus value={titleDraft} maxLength={MAX_TITLE_LENGTH}
+          onChange={(event) => setTitleDraft(event.target.value)} /></label>
+        <button type="submit">Apply title</button>
+        <button type="button" onClick={() => { setRenaming(false); setTitleError(''); }}>Cancel</button>
+      </form>}
+      {titleError && <p className="error" role="alert">{titleError}</p>}
+    </div>
     <div className="presence">
       <label>Your name <input aria-label="Your name" value={name} maxLength={32} onChange={(event) => {
         setName(event.target.value); provider.current?.setName(event.target.value);

@@ -23,6 +23,11 @@ test('create/share, remote cursors, concurrent edits, offline merge and reopen',
   try {
     await other.goto(url);
     await expect(other.getByRole('status')).toHaveText('Saved to server');
+    await expect(page.getByRole('heading', { name: 'Untitled draft' })).toBeVisible();
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await page.getByLabel('Document title').fill('Collaboration notes');
+    await page.getByRole('button', { name: 'Apply title' }).click();
+    await expect(other.getByRole('heading', { name: 'Collaboration notes' })).toBeVisible();
     await page.getByLabel('Your name').fill('Alice');
     await other.getByLabel('Your name').fill('Bob');
     await expect(page.getByText('2 connected', { exact: true })).toBeVisible();
@@ -58,6 +63,8 @@ test('create/share, remote cursors, concurrent edits, offline merge and reopen',
     const saved = await documentText(a);
     await page.reload();
     await expect(page.getByRole('status')).toHaveText('Saved to server');
+    await expect(page.getByRole('heading', { name: 'Collaboration notes' })).toBeVisible();
+    await expect(page).toHaveTitle('Collaboration notes - Shared Draft');
     await expect.poll(() => documentText(a)).toBe(saved);
     expect(errors).toEqual([]);
   } finally {

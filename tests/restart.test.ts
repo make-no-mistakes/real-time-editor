@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import * as Y from 'yjs';
 import { decode, documentResponse } from '../src/shared/protocol.ts';
 import { connect, waitFor } from './helpers.ts';
+import { getDocumentTitle } from '../src/shared/document.ts';
 
 test('acknowledged edits survive a killed process; open clients reconnect and merge', async () => {
   const reservation = createServer();
@@ -45,6 +46,7 @@ test('acknowledged edits survive a killed process; open clients reconnect and me
     const active = client;
     await waitFor(() => active.status.phase === 'saved');
     active.text.insert(0, 'ACKNOWLEDGED');
+    active.provider.doc.getMap('metadata').set('title', 'Saved restart title');
     await waitFor(() => active.status.phase === 'saved');
     await stop(processState.child);
     await waitFor(() => active.status.phase !== 'saved');
@@ -55,6 +57,7 @@ test('acknowledged edits survive a killed process; open clients reconnect and me
     const restored = new Y.Doc();
     Y.applyUpdate(restored, decode(persisted.state));
     assert.match(restored.getText('content').toString(), /^ACKNOWLEDGED/);
+    assert.equal(getDocumentTitle(restored), 'Saved restart title');
     restored.destroy();
     await waitFor(() => active.status.phase === 'saved', 'Client did not reconnect after restart', 15_000);
     const final = documentResponse.parse(await (await fetch(`${url}/api/documents/${snapshot.id}`)).json());

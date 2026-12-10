@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Y from 'yjs';
 import { connect, startServer, waitFor } from './helpers.ts';
+import { DEFAULT_TITLE, getDocumentTitle } from '../src/shared/document.ts';
 
 test('real clients converge after overlapping insert/delete and remove disconnected presence', async () => {
   const server = await startServer();
@@ -90,6 +91,37 @@ test('disconnected and online edits including deletes merge after reconnection',
     assert.match(a.text.toString(), /ONLINE/);
     assert.equal(a.status.pending, 0);
     assert.doesNotMatch(a.text.toString(), /[2345]/);
+  } finally {
+    a.provider.destroy(); b.provider.destroy();
+    await server.close();
+  }
+});
+
+test('legacy documents and concurrent offline title renames preserve body and converge', async () => {
+  const server = await startServer();
+  const snapshot = server.store.create();
+  const a = connect(server.url, snapshot, 'Alice');
+  const b = connect(server.url, snapshot, 'Bob');
+  try {
+    await waitFor(() => a.status.phase === 'saved' && b.status.phase === 'saved');
+    assert.equal(getDocumentTitle(a.provider.doc), DEFAULT_TITLE);
+    assert.equal(a.provider.doc.getMap('metadata').has('title'), false);
+    a.text.insert(0, 'Body stays intact');
+    await waitFor(() => b.text.toString() === a.text.toString() && a.status.phase === 'saved');
+    a.provider.setOnline(false);
+    a.provider.doc.getMap('metadata').set('title', 'Offline title');
+    b.provider.doc.getMap('metadata').set('title', 'Online title');
+    await waitFor(() => b.status.phase === 'saved');
+    a.provider.setOnline(true);
+    await waitFor(() => a.status.phase === 'saved' &&
+      getDocumentTitle(a.provider.doc) === getDocumentTitle(b.provider.doc));
+    assert.ok(['Offline title', 'Online title'].includes(getDocumentTitle(a.provider.doc)));
+    assert.equal(a.text.toString(), 'Body stays intact');
+    assert.equal(b.text.toString(), 'Body stays intact');
+    const stored = new Y.Doc();
+    Y.applyUpdate(stored, server.store.get(snapshot.id).state);
+    assert.equal(getDocumentTitle(stored), getDocumentTitle(a.provider.doc));
+    stored.destroy();
   } finally {
     a.provider.destroy(); b.provider.destroy();
     await server.close();

@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import { MAX_STATE_BYTES, MAX_TEXT_LENGTH } from '../shared/protocol.ts';
+import { getDocumentTitle } from '../shared/document.ts';
 
 export class AppError extends Error {
   status: number;
@@ -65,8 +66,9 @@ export class DocumentStore {
       Y.applyUpdate(candidate, snapshot.state);
       try {
         Y.applyUpdate(candidate, update);
+        getDocumentTitle(candidate);
       } catch {
-        throw new AppError(400, 'Invalid CRDT update.');
+        throw new AppError(400, 'Invalid CRDT update or document title (1-120 characters).');
       }
       const state = Y.encodeStateAsUpdate(candidate);
       if (state.length > MAX_STATE_BYTES || candidate.getText('content').length > MAX_TEXT_LENGTH) {

@@ -50,7 +50,6 @@ function App() {
         <article><h2>Keep your flow</h2><p>Open tabs keep working through temporary connection loss.</p></article>
       </div>
     </section> : <section className="workspace">
-      <div className="workspace-heading"><div className="eyebrow">SHARED DOCUMENT</div><h1>Untitled draft</h1></div>
       {document ? <Editor id={document.id} initialState={document.state} /> : !error && <p role="status">Opening document...</p>}
     </section>}
     <footer><strong>Public learning demo.</strong> Anyone with the link can edit. Use sample content only.

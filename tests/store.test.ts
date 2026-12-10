@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import * as Y from 'yjs';
 import { DocumentStore } from '../src/server/store.ts';
 import { MAX_TEXT_LENGTH } from '../src/shared/protocol.ts';
+import { getDocumentTitle } from '../src/shared/document.ts';
 
 test('CRDT state survives a database close/reopen and merges duplicate updates', () => {
   const directory = mkdtempSync(join(tmpdir(), 'editor-store-'));
@@ -16,6 +17,7 @@ test('CRDT state survives a database close/reopen and merges duplicate updates',
   try {
     const { id } = store.create();
     doc.getText('content').insert(0, 'Persisted sample');
+    doc.getMap('metadata').set('title', 'Persistent title');
     const update = Y.encodeStateAsUpdate(doc);
     store.merge(id, update);
     store.close();
@@ -23,11 +25,29 @@ test('CRDT state survives a database close/reopen and merges duplicate updates',
     store.merge(id, update);
     Y.applyUpdate(reopened, store.get(id).state);
     assert.equal(reopened.getText('content').toString(), 'Persisted sample');
+    assert.equal(getDocumentTitle(reopened), 'Persistent title');
   } finally {
     store.close();
     doc.destroy();
     reopened.destroy();
     rmSync(directory, { recursive: true });
+  }
+});
+
+test('invalid titles are rejected without changing stored body or metadata', () => {
+  const store = new DocumentStore(':memory:');
+  const doc = new Y.Doc();
+  try {
+    const { id } = store.create();
+    doc.getText('content').insert(0, 'Accepted content');
+    const accepted = store.merge(id, Y.encodeStateAsUpdate(doc));
+    for (const title of ['', ' ', 'x'.repeat(121), 'bad\nname', 42]) {
+      doc.getMap('metadata').set('title', title);
+      assert.throws(() => store.merge(id, Y.encodeStateAsUpdate(doc)), /Invalid CRDT update or document title/);
+      assert.deepEqual(store.get(id).state, accepted.state);
+    }
+  } finally {
+    doc.destroy(); store.close();
   }
 });
 

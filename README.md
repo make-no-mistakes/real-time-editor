@@ -23,6 +23,12 @@ Disconnect one profile temporarily to demonstrate pending edits and convergence.
 - Database acknowledgements, bounded inputs and visible failure handling.
 - Multi-client/browser tests, process-crash recovery, CI and a live Azure demo.
 
+## Document usability
+
+- **Shared titles:** Rename submits a 1..120-character title to the same Yjs
+  document/save pipeline as body edits. Concurrent renames resolve to one whole
+  title, not a combination of words. Existing links remain valid.
+
 ## Local development
 
 Requires [Node.js 24 LTS](https://nodejs.org/en/download) (24.18+).
