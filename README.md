@@ -62,3 +62,18 @@ Limits: 100 documents, 100,000 visible characters / 1 MiB CRDT state per documen
 10 peers per document, 50 total WebSockets, 120 messages/second per connection,
 and 10 new documents/minute globally. These keep a small public demo bounded;
 they are not production-grade abuse prevention.
+
+## Verification
+
+```powershell
+npm run build
+npm test
+npx playwright install chromium
+npm run test:e2e
+npm run benchmark
+```
+
+Tests use temporary databases, actual WebSockets and isolated browser contexts.
+The restart test kills a separate backend process after a save acknowledgement,
+then verifies persisted data and automatic reconnection. Injected disk failures
+and rejected input intentionally produce error logs during tests.
