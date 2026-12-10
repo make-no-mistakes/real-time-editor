@@ -1,6 +1,7 @@
 # Real-time collaborative editor: implementation plan
 
-Status: finalized after one review. Implementation and verification follow below.
+Status: finalized after one review; all six MVP milestones implemented and
+verified. See [verification results](VERIFICATION.md) and [live deployment](DEPLOYMENT.md).
 
 ## Goal and scope
 

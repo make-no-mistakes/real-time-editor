@@ -3,13 +3,30 @@
 A plain-text collaborative editor built for learning and a resume demonstration.
 Only non-sensitive sample content belongs here: anyone with a document link can edit.
 
+**[Open the live HTTPS demo](https://shared-draft-mnm-20261210.centralindia.cloudapp.azure.com)**
+
+Create a draft, copy its link into another browser profile, and type in both.
+Disconnect one profile temporarily to demonstrate pending edits and convergence.
+
 - [Final plan and review](PLAN.md)
 - [Learning guide and interview questions](LEARNING.md)
+- [Measured benchmark](BENCHMARK.md)
+- [Verification results and fixes](VERIFICATION.md)
+- [Azure deployment and operations](DEPLOYMENT.md)
 - [Original requirements](info.md)
+
+## Delivered MVP
+
+- Shareable document creation with persistent Yjs state.
+- Concurrent plain-text edits, presence, remote cursors and local undo.
+- Temporary offline editing, automatic reconnect and explicit pending/save states.
+- Database acknowledgements, bounded inputs and visible failure handling.
+- Multi-client/browser tests, process-crash recovery, CI and a live Azure demo.
 
 ## Local development
 
-Requires Node.js 24 LTS (24.18+). No external database is needed.
+Requires [Node.js 24 LTS](https://nodejs.org/en/download) (24.18+).
+No external database is needed.
 
 ```powershell
 npm ci
