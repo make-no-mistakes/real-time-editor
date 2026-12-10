@@ -101,6 +101,17 @@ footer span, footer a { display: block; }
 .cm-ySelection { background-color: var(--cp-highlight) !important; }
 .cm-ySelectionCaret { border-color: var(--cp-accent) !important; }
 .cm-ySelectionInfo { color: var(--cp-accent-fg) !important; font-family: inherit !important; }
+.help { font-size: 13px; color: var(--cp-text-muted); line-height: 1.7; }
+.recents { border-top: 1px solid var(--cp-border); padding: 28px 0 40px; }
+.recents h2 { font-size: 22px; }
+.recent-search { display: block; font-size: 13px; }
+.recent-search input { display: block; margin-top: 8px; width: min(100%, 440px); }
+.recent-list { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 12px; }
+.recent-list li { padding: 16px; border: 1px solid var(--cp-border); border-radius: 0.625rem; background: var(--cp-surface); display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between; }
+.recent-list li > div { min-width: 0; flex: 1 1 240px; overflow-wrap: anywhere; }
+.recent-list a { font-weight: 600; }
+.recent-list span { display: block; color: var(--cp-text-soft); font-size: 12px; margin-top: 8px; }
+.error button { margin: 8px 0 0 12px; }
 @media (max-width: 640px) {
   main { padding: 0 16px; }
   header { min-height: 88px; }

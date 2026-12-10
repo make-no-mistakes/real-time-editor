@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { request } from './api.ts';
 import { Editor } from './Editor.tsx';
+import { RecentDocuments } from './RecentDocuments.tsx';
 import './styles.css';
 
 function App() {
@@ -39,7 +40,7 @@ function App() {
       {id && <button onClick={() => void share()}>{copied ? 'Link copied' : 'Copy share link'}</button>}
     </header>
     {error && <div className="error" role="alert">{error}</div>}
-    {!id ? <section className="hero">
+    {!id ? <><section className="hero">
       <div className="eyebrow">THINK TOGETHER. WRITE TOGETHER.</div>
       <h1>One document.<br />Every voice.</h1>
       <p>A focused space for shared notes, ideas, and live collaboration.<br />Create a draft and invite someone with a link.</p>
@@ -49,7 +50,7 @@ function App() {
         <article><h2>Know what is saved</h2><p>Server acknowledgements distinguish pending edits from durable state.</p></article>
         <article><h2>Keep your flow</h2><p>Open tabs keep working through temporary connection loss.</p></article>
       </div>
-    </section> : <section className="workspace">
+    </section><RecentDocuments /></> : <section className="workspace">
       {document ? <Editor id={document.id} initialState={document.state} /> : !error && <p role="status">Opening document...</p>}
     </section>}
     <footer><strong>Public learning demo.</strong> Anyone with the link can edit. Use sample content only.

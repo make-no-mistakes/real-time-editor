@@ -6,6 +6,7 @@ import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { CollaborationProvider } from './provider.ts';
 import type { SyncStatus } from './provider.ts';
 import { DEFAULT_TITLE, getDocumentTitle, MAX_TITLE_LENGTH, titleSchema } from '../shared/document.ts';
+import { rememberDocument, RECENTS_ERROR, resetRecents } from './recents.ts';
 
 export function Editor({ id, initialState }: { id: string; initialState: string }) {
   const container = useRef<HTMLDivElement>(null);
@@ -18,6 +19,7 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [titleError, setTitleError] = useState('');
+  const [recentError, setRecentError] = useState('');
   useEffect(() => { document.title = `${title} - Shared Draft`; }, [title]);
   useEffect(() => {
     const connection = new CollaborationProvider({
@@ -25,7 +27,17 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
       onStatus: setStatus, onPresence: setCollaborators,
     });
     provider.current = connection;
-    const updateTitle = () => setTitle(getDocumentTitle(connection.doc));
+    const updateTitle = () => {
+      const currentTitle = getDocumentTitle(connection.doc);
+      setTitle(currentTitle);
+      try {
+        rememberDocument({ id, title: currentTitle, visitedAt: Date.now() });
+        setRecentError('');
+      } catch (error) {
+        console.error('recent_documents_failed', error);
+        setRecentError(RECENTS_ERROR);
+      }
+    };
     connection.doc.getMap('metadata').observe(updateTitle);
     updateTitle();
     const online = () => connection.setOnline(navigator.onLine);
@@ -87,6 +99,18 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
         <button type="button" onClick={() => { setRenaming(false); setTitleError(''); }}>Cancel</button>
       </form>}
       {titleError && <p className="error" role="alert">{titleError}</p>}
+      {recentError && <div className="error" role="alert">{recentError}
+        <button onClick={() => {
+          try {
+            resetRecents();
+            rememberDocument({ id, title, visitedAt: Date.now() });
+            setRecentError('');
+          } catch (error) {
+            console.error('recent_documents_failed', error);
+            setRecentError('This browser is blocking recent-document storage. Keep your document link instead.');
+          }
+        }}>Reset recent list</button>
+      </div>}
     </div>
     <div className="presence">
       <label>Your name <input aria-label="Your name" value={name} maxLength={32} onChange={(event) => {

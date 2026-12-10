@@ -28,6 +28,10 @@ Disconnect one profile temporarily to demonstrate pending edits and convergence.
 - **Shared titles:** Rename submits a 1..120-character title to the same Yjs
   document/save pipeline as body edits. Concurrent renames resolve to one whole
   title, not a combination of words. Existing links remain valid.
+- **Recent on this browser:** keeps up to 30 searchable links and cached titles
+  in this browser profile. Removing a recent link does not delete server data.
+  Other tabs refresh automatically; other devices do not share this list.
+  Blocked/corrupt browser storage is reported and can be reset explicitly.
 
 ## Local development
 

@@ -81,3 +81,51 @@ test('mobile layout, dark theme and missing document errors', async ({ page }) =
   await page.goto('/d/00000000-0000-4000-8000-000000000001');
   await expect(page.getByRole('alert')).toContainText('Document not found');
 });
+
+test('recent links are searchable, refresh across tabs and removal never deletes a document', async ({ page, context }) => {
+  const home = await context.newPage();
+  await home.goto('/');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create a document' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  const url = page.url();
+  await page.getByRole('button', { name: 'Rename', exact: true }).click();
+  await page.getByLabel('Document title').fill('Meeting notes');
+  await page.getByRole('button', { name: 'Apply title' }).click();
+  const editor = page.getByRole('textbox', { name: 'Document content' });
+  await editor.click();
+  await page.keyboard.insertText('Content must survive removing the bookmark.');
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  await expect(home.getByRole('link', { name: 'Meeting notes', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: /^Shared Draft/ }).click();
+  await page.getByLabel('Search recent documents').fill('missing');
+  await expect(page.getByText('No matching recent documents.')).toBeVisible();
+  await page.getByLabel('Search recent documents').fill('MEETING');
+  await expect(page.getByRole('link', { name: 'Meeting notes', exact: true })).toBeVisible();
+  await home.getByRole('button', { name: 'Remove Meeting notes from recents' }).click();
+  await expect(page.getByRole('link', { name: 'Meeting notes', exact: true })).toHaveCount(0);
+  await page.goto(url);
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  await expect.poll(() => documentText(editor)).toBe('Content must survive removing the bookmark.');
+  await home.close();
+});
+
+test('corrupt or blocked recent storage is visible without preventing server saves', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('shared-draft.recents.v1', '{broken'));
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('Recent documents could not be stored or read');
+  await page.getByRole('button', { name: 'Reset recent list' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('Storage disabled', 'SecurityError'); };
+  });
+  await page.getByRole('button', { name: 'Create a document' }).click();
+  await expect(page.getByRole('alert')).toContainText('Recent documents could not be stored or read');
+  const editor = page.getByRole('textbox', { name: 'Document content' });
+  await editor.click();
+  await page.keyboard.insertText('Saved even when bookmarks are blocked.');
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  await page.reload();
+  await expect.poll(() => documentText(editor)).toBe('Saved even when bookmarks are blocked.');
+});
