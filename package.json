@@ -1,0 +1,46 @@
+{
+  "name": "real-time-editor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.18.0 <25"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "dev:server": "node --watch src/server/main.ts",
+    "build": "tsc --noEmit && vite build",
+    "start": "node src/server/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "benchmark": "node scripts/benchmark.ts"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "codemirror": "6.0.2",
+    "express": "5.3.0",
+    "helmet": "8.3.0",
+    "lib0": "0.2.120",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ws": "8.23.1",
+    "y-codemirror.next": "0.3.6",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}
