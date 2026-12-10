@@ -128,7 +128,8 @@ capacity blocks deployment, report the exact blocker rather than claiming succes
 
 # Release 2: document usability
 
-Status: finalized after one review; approved feature scope ready for implementation.
+Status: completed and deployed on 2026-12-10 after one plan review. All approved
+features and acceptance checks passed; deferred features remain out of scope.
 
 ## Current-feature review
 
@@ -217,3 +218,16 @@ is being added during implementation.
 - Mobile and dark-theme controls remain accessible; autosave meaning is explicit.
 - All original integration/browser tests, benchmark and CI pass; live browser
   checks, existing-link compatibility and service-restart persistence pass.
+
+## Release 2 delivery
+
+Planning, titles, recents, files, editing tools, regression fixes and deployment
+were committed as separate tasks. Validation passed: strict build, 18 Node tests,
+6 local browser tests, the same 6 tests against public HTTPS, and GitHub Actions.
+An original document survived the update unchanged; a new document retained its
+title and body after an actual service restart. The pre-update SQLite snapshot
+passed an integrity check. No new Azure infrastructure was created.
+
+See [verification evidence](VERIFICATION.md), [benchmark](BENCHMARK.md) and
+[deployment operations](DEPLOYMENT.md). The [learning guide](LEARNING.md)
+includes the approved feature design and related interview discussion.

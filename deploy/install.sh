@@ -38,6 +38,21 @@ npm ci --omit=dev --ignore-scripts
 node --version
 test -f dist/index.html
 test -f src/server/main.ts
+if [[ -f /var/lib/shared-draft/editor.sqlite ]]; then
+  install -d -m 0700 /var/backups/shared-draft
+  node --input-type=module - "/var/backups/shared-draft/$(date -u +%Y%m%dT%H%M%SZ).sqlite" <<'BACKUP'
+import { DatabaseSync, backup } from 'node:sqlite';
+import { chmodSync } from 'node:fs';
+const db = new DatabaseSync('/var/lib/shared-draft/editor.sqlite', { readOnly: true });
+try {
+  await backup(db, process.argv[2]);
+  chmodSync(process.argv[2], 0o600);
+  console.log(`pre_deploy_snapshot=${process.argv[2]}`);
+} finally {
+  db.close();
+}
+BACKUP
+fi
 ln -sfn "$release" /opt/shared-draft/current
 
 cat >/etc/systemd/system/shared-draft.service <<'SERVICE'

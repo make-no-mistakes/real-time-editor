@@ -222,7 +222,7 @@ failure, or metrics from an unexecuted benchmark.
 
 ## Release 2: document usability and interview discussion
 
-The approved next release adds shared titles, searchable browser-local recents,
+The implemented second release adds shared titles, searchable browser-local recents,
 UTF-8 `.txt` import/download, Find/Replace, visible Undo/Redo, and clearer
 autosave guidance. It does not add accounts, a public document directory,
 server deletion, rich text, history, or durable offline tab-reload recovery.
@@ -237,6 +237,17 @@ server deletion, rich text, history, or durable offline tab-reload recovery.
 5. Download a snapshot of the Y.Text, not the editor DOM or the last saved copy.
 6. Route replace/undo/redo through CodeMirror and Yjs transaction history.
 7. Validate both the new features and the original distributed-system guarantees.
+
+Extend the demo by renaming a shared document, returning through browser-local
+recents, importing a UTF-8 file, replacing text and undoing only local edits.
+Download pending offline text and explain why this does not change the server
+save status. Show the difference between a browser bookmark, a text snapshot
+and the complete persisted CRDT.
+
+Updates now take an online SQLite snapshot before switching application code.
+This is an update-recovery precaution, not a backup service: it lives on the same
+VM disk, has no automatic retention policy, and cannot protect against disk loss.
+Review snapshot retention and off-machine recovery separately if requirements grow.
 
 **29. Why use Y.Map for titles but Y.Text for the body?**  
 Body text benefits from character/item-level merging. A rename is a whole-value

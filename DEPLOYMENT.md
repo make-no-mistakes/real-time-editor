@@ -8,6 +8,9 @@
 - Single B1s instance, 30 GiB Standard SSD LRS disk, Standard public IP.
 - HTTPS/browser collaboration verified on 2026-12-10.
 - Acknowledged content verified again after an actual systemd service restart.
+- Release 2 deployed to the same VM; all 6 live browser tests passed.
+- Legacy links and new shared titles survived the update and service restart.
+- Pre-update SQLite snapshot passed `PRAGMA integrity_check`.
 - The VM is intentionally left running so the demo remains accessible.
 
 The initial operator's SSH key is stored locally at
@@ -90,6 +93,10 @@ The installer checks the official Node archive SHA256, installs production
 dependencies with scripts disabled, runs as an unprivileged user, and sets a
 512 MiB service memory limit. It retains prior release directories for manual
 rollback; the database is never overwritten by deployment.
+When an existing database is present, the installer first takes an online SQLite
+snapshot in `/var/backups/shared-draft/<UTC timestamp>.sqlite` (root-only directory,
+file mode 0600). A snapshot failure stops deployment before switching the release.
+No database migration is needed for Release 2 metadata.
 
 ## Verify the actual demo
 
@@ -113,9 +120,12 @@ npm run test:e2e
 node scripts/live-smoke.ts $env:BASE_URL
 # Record the documentId printed above, restart, then check the same document.
 ssh -i $key "azureuser@$hostName" "sudo systemctl restart shared-draft"
-node scripts/live-smoke.ts $env:BASE_URL '<documentId>'
+node scripts/live-smoke.ts $env:BASE_URL '<documentId>' 'Release 2 persistence'
 Remove-Item Env:\BASE_URL
 ```
+
+The final argument checks the title as well as the body. Omit it when verifying
+a legacy smoke document without a stored title.
 
 ## Operate, update, and clean up
 
@@ -129,8 +139,12 @@ database over a network filesystem. OS patching and recovery remain the
 operator's responsibility. The project makes no backup/disk-loss guarantee.
 Keep subscription spending limits enabled when available and monitor credits.
 
-For updates, repeat the verified-release upload/install steps. Stop the service
-before copying the database for a manual backup. To roll back application code,
+For updates, repeat the verified-release upload/install steps. The installer uses
+SQLite's online backup API; do not copy a live database file directly. Stop the
+service before copying the database for a manual backup. Deployment snapshots
+share the VM's disk and are not an off-machine backup or disk-loss guarantee.
+They have no automatic retention policy; inspect and remove only specific obsolete
+snapshots as needed. To roll back application code,
 point `/opt/shared-draft/current` to a known prior release and restart the
 service; inspect schema compatibility first.
 

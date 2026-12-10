@@ -1,6 +1,7 @@
 # Verification results
 
-Verified on 2026-12-10. No optional extensions were implemented.
+Verified on 2026-12-10. Original MVP results appear first; the completed approved
+usability release is recorded below. Deferred extensions remain out of scope.
 
 ## Executed checks
 
@@ -86,7 +87,7 @@ bounded and must contain only non-sensitive sample data.
 
 ## Release 2: complete application regression
 
-Local verification on 2026-12-10:
+Local and live verification on 2026-12-10:
 
 | Check | Result |
 | --- | --- |
@@ -94,7 +95,11 @@ Local verification on 2026-12-10:
 | Unit/integration tests, including all original tests | 18 passed |
 | Complete Chromium suite against local production build | 6 passed |
 | Disk-backed benchmark regression | Passed; replicas and persisted state identical |
-| Live deployment, old links, restart and final CI | Pending release deployment |
+| Complete Chromium suite against public HTTPS | 6 passed |
+| Existing document compatibility before/after update and restart | Passed; original text unchanged |
+| New document title/body after live service restart | Passed |
+| Pre-update SQLite snapshot | Created with mode 0600; integrity check returned ok |
+| GitHub Actions on Ubuntu | Passed |
 
 New checks cover atomic metadata renames (including offline conflicts), legacy
 documents, rejected titles, persisted title recovery after process termination,
@@ -126,3 +131,25 @@ The current bundle is approximately **719 kB minified / 224 kB gzip**; the
 non-fatal bundle-size warning remains documented rather than hidden.
 Release 2 benchmark p95 is **8.49 ms** convergence / **8.57 ms** persistence ACK
 on the development laptop; see [methodology and results](BENCHMARK.md).
+
+### Release 2 live evidence
+
+The original sample was checked before deployment and again after deployment
+and restart. A separate sample was created with a title, acknowledged, and read
+back after restarting `shared-draft`. No new cloud resources were created.
+
+```text
+{"documentId":"39368768-f0d6-4dd0-8dd2-6028404f0df9","title":"Untitled draft","persistedTextMatches":true,"checkedAt":"2026-12-10T07:55:32.959Z"}
+pre_deploy_snapshot=/var/backups/shared-draft/20261210T075556Z.sqlite
+{"documentId":"348b0980-d91b-482f-b2b6-18b8d9fd6a17","title":"Release 2 persistence","persistedTextMatches":true,"checkedAt":"2026-12-10T07:56:29.198Z"}
+active
+active
+600 root /var/backups/shared-draft/20261210T075556Z.sqlite
+{"documentId":"348b0980-d91b-482f-b2b6-18b8d9fd6a17","title":"Release 2 persistence","persistedTextMatches":true,"checkedAt":"2026-12-10T07:56:43.158Z"}
+{"documentId":"39368768-f0d6-4dd0-8dd2-6028404f0df9","title":"Untitled draft","persistedTextMatches":true,"checkedAt":"2026-12-10T07:56:43.830Z"}
+{"integrity_check":"ok"}
+```
+
+Browser inspection after restart showed the shared title, the exact sample body,
+one connected participant and **Saved to server**. Both application and Caddy
+services remained active.
