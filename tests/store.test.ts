@@ -51,6 +51,23 @@ test('invalid titles are rejected without changing stored body or metadata', () 
   }
 });
 
+test('initial imported title and text persist together and invalid imports consume no document slots', () => {
+  const store = new DocumentStore(':memory:');
+  const doc = new Y.Doc();
+  try {
+    for (let i = 0; i < 101; i++) {
+      assert.throws(() => store.create({ title: 'Invalid', text: '\u0000' }), /binary\/control/);
+    }
+    const snapshot = store.create({ title: 'Imported notes', text: 'First\r\nSecond \u4e16\u754c' });
+    Y.applyUpdate(doc, store.get(snapshot.id).state);
+    assert.equal(doc.getText('content').toString(), 'First\nSecond \u4e16\u754c');
+    assert.equal(getDocumentTitle(doc), 'Imported notes');
+    assert.throws(() => store.create({ text: '\uD800' }), /invalid Unicode/);
+  } finally {
+    doc.destroy(); store.close();
+  }
+});
+
 test('invalid and oversized edits never replace accepted state', () => {
   const store = new DocumentStore(':memory:');
   const doc = new Y.Doc();

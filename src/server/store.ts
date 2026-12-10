@@ -4,7 +4,8 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import { MAX_STATE_BYTES, MAX_TEXT_LENGTH } from '../shared/protocol.ts';
-import { getDocumentTitle } from '../shared/document.ts';
+import { createDocumentSchema, getDocumentTitle } from '../shared/document.ts';
+import type { NewDocument } from '../shared/document.ts';
 
 export class AppError extends Error {
   status: number;
@@ -38,15 +39,24 @@ export class DocumentStore {
     `);
   }
 
-  create(): Snapshot {
+  create(initial: NewDocument = {}): Snapshot {
+    const parsed = createDocumentSchema.safeParse(initial);
+    if (!parsed.success) throw new AppError(400, parsed.error.issues[0]?.message ?? 'Invalid initial document.');
     const count = this.db.prepare('SELECT count(*) AS total FROM documents').get();
     if (Number(count?.total) >= 100) throw new AppError(507, 'Demo document limit reached.');
     const doc = new Y.Doc();
-    const snapshot = { id: randomUUID(), state: Y.encodeStateAsUpdate(doc), updatedAt: Date.now() };
-    doc.destroy();
-    this.db.prepare('INSERT INTO documents VALUES (?, ?, ?)')
-      .run(snapshot.id, snapshot.state, snapshot.updatedAt);
-    return snapshot;
+    try {
+      if (parsed.data.title !== undefined) doc.getMap('metadata').set('title', parsed.data.title);
+      if (parsed.data.text) doc.getText('content').insert(0, parsed.data.text);
+      const state = Y.encodeStateAsUpdate(doc);
+      if (state.length > MAX_STATE_BYTES) throw new AppError(413, 'Initial document is too large.');
+      const snapshot = { id: randomUUID(), state, updatedAt: Date.now() };
+      this.db.prepare('INSERT INTO documents VALUES (?, ?, ?)')
+        .run(snapshot.id, snapshot.state, snapshot.updatedAt);
+      return snapshot;
+    } finally {
+      doc.destroy();
+    }
   }
 
   get(id: string): Snapshot {

@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { documentId, encode } from '../shared/protocol.ts';
 import { AppError, DocumentStore } from './store.ts';
 import { attachCollaboration } from './collaboration.ts';
+import { createDocumentSchema } from '../shared/document.ts';
 
 export function createApp(options: { database: string; staticDir?: string }) {
   const store = new DocumentStore(options.database);
@@ -26,13 +27,15 @@ export function createApp(options: { database: string; staticDir?: string }) {
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
   let created = 0;
   let windowStart = Date.now();
-  app.post('/api/documents', (_req, res) => {
+  app.post('/api/documents', (req, res) => {
+    const initial = createDocumentSchema.safeParse(req.body ?? {});
+    if (!initial.success) throw new AppError(400, initial.error.issues[0]?.message ?? 'Invalid initial document.');
     if (Date.now() - windowStart >= 60_000) {
       created = 0;
       windowStart = Date.now();
     }
     if (++created > 10) throw new AppError(429, 'Please wait before creating more documents.');
-    const snapshot = store.create();
+    const snapshot = store.create(initial.data);
     res.status(201).json({ ...snapshot, state: encode(snapshot.state) });
   });
   app.get('/api/documents/:id', (req, res) => {

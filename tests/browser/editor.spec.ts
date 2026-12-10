@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Locator } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 function documentText(editor: Locator) {
   return editor.evaluate((element) => [...element.querySelectorAll('.cm-line')].map((line) => {
@@ -128,4 +129,40 @@ test('corrupt or blocked recent storage is visible without preventing server sav
   await expect(page.getByRole('status')).toHaveText('Saved to server');
   await page.reload();
   await expect.poll(() => documentText(editor)).toBe('Saved even when bookmarks are blocked.');
+});
+
+test('UTF-8 import persists a new document and download includes complete offscreen and pending text', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Import .txt').setInputFiles({
+    name: 'Binary.txt', mimeType: 'text/plain', buffer: Buffer.from([0, 1, 2]),
+  });
+  await expect(page.getByRole('alert')).toContainText('binary/control');
+  await expect(page).not.toHaveURL(/\/d\//);
+  const content = Array.from({ length: 250 }, (_, i) => `Line ${i}: Unicode \u4e16\u754c \u{1f642}`).join('\n');
+  await page.getByLabel('Import .txt').setInputFiles({
+    name: 'Imported notes.txt', mimeType: 'text/plain', buffer: Buffer.from(`\uFEFF${content.replace(/\n/g, '\r\n')}`),
+  });
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  await expect(page.getByRole('heading', { name: 'Imported notes' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  const firstDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download .txt' }).click();
+  const saved = await firstDownload;
+  expect(saved.suggestedFilename()).toBe('Imported notes.txt');
+  expect(await readFile((await saved.path())!, 'utf8')).toBe(content);
+  await page.context().setOffline(true);
+  await expect(page.getByRole('status')).toContainText('Offline');
+  const editor = page.getByRole('textbox', { name: 'Document content' });
+  await editor.press('ControlOrMeta+End');
+  await expect(editor.locator('.cm-line').filter({ hasText: 'Line 249:' })).toBeVisible();
+  await editor.press('Enter');
+  await page.keyboard.insertText('PENDING LOCAL TEXT');
+  const offlineDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download .txt' }).click();
+  expect(await readFile((await (await offlineDownload).path())!, 'utf8')).toBe(`${content}\nPENDING LOCAL TEXT`);
+  await expect(page.getByRole('status')).toContainText('pending changes');
+  await expect(page.getByRole('status')).not.toHaveText('Saved to server');
+  await page.context().setOffline(false);
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
 });

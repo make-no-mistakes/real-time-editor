@@ -7,6 +7,7 @@ import { CollaborationProvider } from './provider.ts';
 import type { SyncStatus } from './provider.ts';
 import { DEFAULT_TITLE, getDocumentTitle, MAX_TITLE_LENGTH, titleSchema } from '../shared/document.ts';
 import { rememberDocument, RECENTS_ERROR, resetRecents } from './recents.ts';
+import { downloadText } from './text-files.ts';
 
 export function Editor({ id, initialState }: { id: string; initialState: string }) {
   const container = useRef<HTMLDivElement>(null);
@@ -20,6 +21,7 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
   const [titleDraft, setTitleDraft] = useState('');
   const [titleError, setTitleError] = useState('');
   const [recentError, setRecentError] = useState('');
+  const [fileError, setFileError] = useState('');
   useEffect(() => { document.title = `${title} - Shared Draft`; }, [title]);
   useEffect(() => {
     const connection = new CollaborationProvider({
@@ -122,6 +124,20 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
     {status.error && <div role="alert" className="error">{status.error} Keep this tab open; copy your text before reloading.</div>}
     {(status.phase === 'error' || status.phase === 'offline') &&
       <p><button onClick={() => provider.current?.retry()}>Retry connection</button></p>}
+    <div className="editing-tools" aria-label="Editing tools">
+      <button onClick={() => {
+        try {
+          if (!provider.current) throw new Error('Document is not ready to download.');
+          downloadText(getDocumentTitle(provider.current.doc), provider.current.doc.getText('content').toString());
+          setFileError('');
+        } catch (error) {
+          console.error('text_download_failed', error);
+          setFileError('Could not start the download. Copy your text before closing this tab.');
+        }
+      }}>Download .txt</button>
+    </div>
+    <p className="help">Download saves the current text to a local file, including pending edits. It does not mark them saved to the server.</p>
+    {fileError && <p className="error" role="alert">{fileError}</p>}
     <div className="document-toolbar"><span className={status.phase === 'saved' ? 'saved' : 'pending'} role="status">{statusText}</span><span>{characters.toLocaleString()} characters</span></div>
     <div className="editor" ref={container} />
   </>;

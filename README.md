@@ -32,6 +32,13 @@ Disconnect one profile temporarily to demonstrate pending edits and convergence.
   in this browser profile. Removing a recent link does not delete server data.
   Other tabs refresh automatically; other devices do not share this list.
   Blocked/corrupt browser storage is reported and can be reset explicitly.
+- **Import .txt:** creates a new shared document with its title/body persisted
+  together. Accepts UTF-8 (optional BOM), normalizes CRLF/CR to LF, and rejects
+  binary controls, invalid encoding, files over 400,000 bytes or text over
+  100,000 UTF-16 code units. A filename supplies the initial title (up to 120).
+- **Download .txt:** downloads the entire current body, even offscreen or
+  unsaved/offline text, with a sanitized title-based filename. This is a local
+  snapshot, not an ACK or a CRDT backup; it does not clear pending changes.
 
 ## Local development
 

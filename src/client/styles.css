@@ -112,6 +112,9 @@ footer span, footer a { display: block; }
 .recent-list a { font-weight: 600; }
 .recent-list span { display: block; color: var(--cp-text-soft); font-size: 12px; margin-top: 8px; }
 .error button { margin: 8px 0 0 12px; }
+.file-import { display: inline-flex; flex-direction: column; gap: 8px; margin: 16px 0 0 16px; max-width: 100%; font-size: 13px; vertical-align: middle; }
+.file-import input { padding: 8px; max-width: 100%; }
+.editing-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 @media (max-width: 640px) {
   main { padding: 0 16px; }
   header { min-height: 88px; }

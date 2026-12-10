@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as Y from 'yjs';
 import { connect, startServer, waitFor } from './helpers.ts';
 import { DEFAULT_TITLE, getDocumentTitle } from '../src/shared/document.ts';
+import { decode, documentResponse } from '../src/shared/protocol.ts';
 
 test('real clients converge after overlapping insert/delete and remove disconnected presence', async () => {
   const server = await startServer();
@@ -125,5 +126,28 @@ test('legacy documents and concurrent offline title renames preserve body and co
   } finally {
     a.provider.destroy(); b.provider.destroy();
     await server.close();
+  }
+});
+
+test('HTTP import validates at the boundary and returns already-persisted title and text', async () => {
+  const server = await startServer();
+  const doc = new Y.Doc();
+  try {
+    const create = (body: unknown) => fetch(`${server.url}/api/documents`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    for (const body of [{ text: 'a\u0000b' }, { title: '' }, { text: 'x'.repeat(100_001) }, { other: true }]) {
+      assert.equal((await create(body)).status, 400);
+    }
+    const response = await create({ title: 'Imported', text: 'Hello\r\nWorld \u{1f642}' });
+    assert.equal(response.status, 201);
+    const snapshot = documentResponse.parse(await response.json());
+    Y.applyUpdate(doc, decode(snapshot.state));
+    assert.equal(getDocumentTitle(doc), 'Imported');
+    assert.equal(doc.getText('content').toString(), 'Hello\nWorld \u{1f642}');
+    const reopened = documentResponse.parse(await (await fetch(`${server.url}/api/documents/${snapshot.id}`)).json());
+    assert.equal(reopened.state, snapshot.state);
+  } finally {
+    doc.destroy(); await server.close();
   }
 });

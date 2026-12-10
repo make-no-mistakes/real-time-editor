@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { request } from './api.ts';
 import { Editor } from './Editor.tsx';
 import { RecentDocuments } from './RecentDocuments.tsx';
+import { readTextFile } from './text-files.ts';
 import './styles.css';
 
 function App() {
@@ -34,6 +35,24 @@ function App() {
       setError('Could not copy the link. Copy the address from your browser instead.');
     }
   }
+  async function importFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    try {
+      const initial = await readTextFile(file);
+      const result = await request('/api/documents', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(initial),
+      });
+      window.location.assign(`/d/${result.id}`);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Unable to import this file.');
+      setBusy(false);
+    }
+  }
   return <main>
     <header>
       <a className="brand" href="/">Shared Draft<span>REAL-TIME TEXT WORKSPACE</span></a>
@@ -45,6 +64,11 @@ function App() {
       <h1>One document.<br />Every voice.</h1>
       <p>A focused space for shared notes, ideas, and live collaboration.<br />Create a draft and invite someone with a link.</p>
       <button className="primary" disabled={busy} onClick={() => void create()}>{busy ? 'Creating...' : 'Create a document'}</button>
+      <label className="file-import">Import .txt
+        <input type="file" accept=".txt,text/plain" disabled={busy} onChange={(event) => void importFile(event)} />
+      </label>
+      <p className="help">Import creates a new shared document, never replaces an existing one.
+        UTF-8 text only; up to 400,000 bytes and 100,000 characters. Use sample content only.</p>
       <div className="feature-grid">
         <article><h2>Write in sync</h2><p>Concurrent edits merge using the Yjs CRDT.</p></article>
         <article><h2>Know what is saved</h2><p>Server acknowledgements distinguish pending edits from durable state.</p></article>
