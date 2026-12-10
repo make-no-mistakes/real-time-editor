@@ -1,0 +1,16 @@
+node_modules/
+dist/
+data/
+test-results/
+playwright-report/
+*.db
+*.db-*
+*.sqlite*
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.zip
+.azure/
+.DS_Store
