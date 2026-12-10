@@ -19,6 +19,14 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
       onStatus: setStatus, onPresence: setCollaborators,
     });
     provider.current = connection;
+    const online = () => connection.setOnline(navigator.onLine);
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (connection.pending > 0) { event.preventDefault(); event.returnValue = ''; }
+    };
+    window.addEventListener('online', online);
+    window.addEventListener('offline', online);
+    window.addEventListener('beforeunload', beforeUnload);
+    if (!navigator.onLine) online();
     const text = connection.doc.getText('content');
     connection.doc.on('update', () => setCharacters(text.length));
     setCharacters(text.length);
@@ -34,12 +42,17 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
         ],
       }),
     });
-    return () => { view.destroy(); connection.destroy(); provider.current = null; };
+    return () => {
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', online);
+      window.removeEventListener('beforeunload', beforeUnload);
+      view.destroy(); connection.destroy(); provider.current = null;
+    };
   }, [id, initialState]);
   const statusText = {
     connecting: 'Connecting...', syncing: 'Synchronizing...',
     saved: 'Saved to server', pending: `${status.pending} pending changes`,
-    offline: `Offline - ${status.pending} pending changes`, error: 'Changes not saved',
+    offline: `Offline / reconnecting - ${status.pending} pending changes`, error: 'Changes not saved',
   }[status.phase];
   return <>
     <div className="presence">
@@ -49,7 +62,9 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
       <span>{collaborators.length} connected</span>
       {collaborators.map((collaborator, index) => <span className="badge" key={index}>{collaborator}</span>)}
     </div>
-    {status.error && <div role="alert" className="error">{status.error}</div>}
+    {status.error && <div role="alert" className="error">{status.error} Keep this tab open; copy your text before reloading.</div>}
+    {(status.phase === 'error' || status.phase === 'offline') &&
+      <p><button onClick={() => provider.current?.retry()}>Retry connection</button></p>}
     <div className="document-toolbar"><span className={status.phase === 'saved' ? 'saved' : 'pending'} role="status">{statusText}</span><span>{characters.toLocaleString()} characters</span></div>
     <div className="editor" ref={container} />
   </>;

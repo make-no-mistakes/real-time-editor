@@ -36,3 +36,29 @@ process. No authentication, rich text, history, or optional extensions.
 Temporary offline editing applies only to an already-open tab. Unsaved edits do
 not survive closing/reloading it. Saved means SQLite committed on the server,
 not merely sent over the network, and is not a disk-loss/backup guarantee.
+
+## Synchronization and failure behavior
+
+The server sends persisted Yjs state on every connection. The client merges that
+state and submits its full CRDT state, including edits made while disconnected.
+Online edits then use incremental updates. Yjs makes duplicate delivery safe.
+
+Each local transaction receives a sequence number. The server acknowledges it
+only after merging into a candidate document and committing SQLite state.
+The UI shows Saved only after the handshake ACK and when no newer local
+transactions remain pending. A rejected write is neither broadcast nor saved.
+Connection loss triggers capped exponential reconnect with jitter; pending
+edits remain in memory. An explicit browser offline event closes the socket.
+The UI warns before unloading pending work and displays errors with a retry
+button. Permanent validation/size failures require correcting or copying the
+text, not repeated automatic retries.
+
+Presence uses Yjs awareness and relative cursor positions. Names are chosen per
+tab and are not authenticated identities. All collaborator highlights use the
+application accent and display names. Presence is removed on disconnect and is
+never persisted. A 15-second ping/pong cycle detects dead connections.
+
+Limits: 100 documents, 100,000 visible characters / 1 MiB CRDT state per document,
+10 peers per document, 50 total WebSockets, 120 messages/second per connection,
+and 10 new documents/minute globally. These keep a small public demo bounded;
+they are not production-grade abuse prevention.

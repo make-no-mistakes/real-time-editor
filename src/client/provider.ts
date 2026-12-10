@@ -21,6 +21,11 @@ export class CollaborationProvider {
   private onStatus: (status: SyncStatus) => void;
   private onPresence: (names: string[]) => void;
   private error = '';
+  private online = true;
+  private retryAllowed = true;
+  private retryCount = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private handshakeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: {
     id: string; initialState: string; baseUrl: string; name: string;
@@ -64,6 +69,38 @@ export class CollaborationProvider {
     });
   }
 
+  setOnline(online: boolean) {
+    this.online = online;
+    if (!online) {
+      clearTimeout(this.retryTimer);
+      this.resetConnection();
+      this.emitStatus();
+    } else if (!this.socket) {
+      this.connect();
+    }
+  }
+
+  retry() {
+    if (this.destroyed || !this.online) return;
+    clearTimeout(this.retryTimer);
+    this.retryAllowed = true;
+    this.resetConnection();
+    this.connect();
+  }
+
+  private resetConnection() {
+    clearTimeout(this.handshakeTimer);
+    const socket = this.socket;
+    this.socket = undefined;
+    this.ready = false;
+    this.handshakePending = true;
+    socket?.close();
+    const remoteIds = [...this.awareness.meta.keys()].filter((id) => id !== this.doc.clientID);
+    removeAwarenessStates(this.awareness, remoteIds, this);
+    // A reconnect snapshot can carry an unchanged clock for an online peer.
+    for (const id of remoteIds) this.awareness.meta.delete(id);
+  }
+
   private emitStatus() {
     if (this.destroyed) return;
     this.onStatus({
@@ -91,10 +128,15 @@ export class CollaborationProvider {
   }
 
   private connect() {
+    if (this.destroyed || !this.online) return;
     const socket = new WebSocket(this.url);
     this.socket = socket;
+    this.handshakeTimer = setTimeout(() => {
+      if (this.socket === socket) socket.close();
+    }, 10_000);
     this.emitStatus();
     socket.onmessage = (event: MessageEvent) => {
+      if (this.destroyed || this.socket !== socket) return;
       try {
         const message = serverMessage.parse(JSON.parse(String(event.data)));
         switch (message.type) {
@@ -102,42 +144,53 @@ export class CollaborationProvider {
             Y.applyUpdate(this.doc, decode(message.state), this);
             this.ready = true;
             this.sendUpdate(Y.encodeStateAsUpdate(this.doc));
-            this.sendAwareness();
+            this.awareness.setLocalState(this.awareness.getLocalState());
             break;
           case 'update': Y.applyUpdate(this.doc, decode(message.update), this); break;
           case 'ack':
             if (message.seq > this.seq) throw new Error('Invalid save acknowledgement.');
             this.acknowledged = Math.max(this.acknowledged, message.seq);
             this.handshakePending = false;
+            clearTimeout(this.handshakeTimer);
+            this.retryCount = 0;
+            this.error = '';
             break;
           case 'awareness': applyAwarenessUpdate(this.awareness, decode(message.update), this); break;
           case 'error':
             this.error = message.message;
+            this.retryAllowed = message.retryable;
             socket.close();
             break;
         }
         this.emitStatus();
       } catch (error) {
         this.error = error instanceof Error ? error.message : 'Invalid synchronization response.';
+        this.retryAllowed = false;
         this.emitStatus();
         socket.close();
       }
     };
     socket.onerror = () => {
+      if (this.destroyed || this.socket !== socket) return;
       this.ready = false;
       this.emitStatus();
     };
     socket.onclose = () => {
-      this.ready = false;
-      this.handshakePending = true;
-      removeAwarenessStates(this.awareness,
-        [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID), this);
+      if (this.destroyed || this.socket !== socket) return;
+      this.resetConnection();
       this.emitStatus();
+      if (this.online && this.retryAllowed) {
+        const delay = Math.min(10_000, 250 * 2 ** Math.min(this.retryCount++, 6)) + Math.random() * 250;
+        this.retryTimer = setTimeout(() => this.connect(), delay);
+      }
     };
   }
 
   destroy() {
+    if (this.destroyed) return;
     this.destroyed = true;
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.handshakeTimer);
     this.awareness.setLocalState(null);
     this.socket?.close();
     this.awareness.destroy();

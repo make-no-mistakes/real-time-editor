@@ -67,3 +67,31 @@ test('HTTP creates and opens documents and rejects invalid identifiers', async (
     await server.close();
   }
 });
+
+test('disconnected and online edits including deletes merge after reconnection', async () => {
+  const server = await startServer();
+  const snapshot = server.store.create();
+  const a = connect(server.url, snapshot, 'Alice');
+  const b = connect(server.url, snapshot, 'Bob');
+  try {
+    await waitFor(() => a.status.phase === 'saved' && b.status.phase === 'saved');
+    a.text.insert(0, '0123456789');
+    await waitFor(() => a.status.phase === 'saved' && b.text.length === 10);
+    a.provider.setOnline(false);
+    assert.equal(a.status.phase, 'offline');
+    a.provider.doc.transact(() => { a.text.delete(2, 3); a.text.insert(2, 'OFFLINE'); });
+    b.provider.doc.transact(() => { b.text.delete(3, 3); b.text.insert(3, 'ONLINE'); });
+    assert.equal(a.status.pending, 1);
+    await waitFor(() => b.status.phase === 'saved');
+    a.provider.setOnline(true);
+    await waitFor(() => a.status.phase === 'saved' && a.text.toString() === b.text.toString());
+    await waitFor(() => a.names.length === 2 && b.names.length === 2, 'Presence did not return after reconnect');
+    assert.match(a.text.toString(), /OFFLINE/);
+    assert.match(a.text.toString(), /ONLINE/);
+    assert.equal(a.status.pending, 0);
+    assert.doesNotMatch(a.text.toString(), /[2345]/);
+  } finally {
+    a.provider.destroy(); b.provider.destroy();
+    await server.close();
+  }
+});
