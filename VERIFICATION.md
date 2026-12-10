@@ -166,3 +166,32 @@ round trips with saved text intact, returning from a missing-document page,
 mobile/dark layout without horizontal overflow, and dismissing navigation while
 offline without losing pending text. The existing title/body smoke document also
 remained unchanged after deployment.
+
+## Import alignment and complete UI validation
+
+Verified on 2026-12-10 in Chromium, locally and on the public HTTPS deployment.
+
+| Observed issue | Fix and regression check |
+| --- | --- |
+| Native import field sat 27 px below Create on desktop and was 8 px shorter | Styled the real file input as a secondary action in a flex row. Desktop top/height differences are now 0 px; narrow screens stack equal-width, equal-height actions. |
+| A supported 32-character collaborator name overflowed 320/390 px screens | Presence badges wrap long names within the available width. |
+| Dark helper/card text measured 3.53:1 and toolbar text 4.05:1 | Use the existing readable secondary-text theme token; targeted normal text now passes 4.5:1 in both themes. |
+| Light saved-status text measured 3.18:1; footer links measured 4.13:1 light / 4.36:1 dark | Use readable status text with a green indicator, and the theme accent for the footer link. |
+
+Validation:
+
+- Strict build/typecheck and all **18 Node tests** passed.
+- All **9 browser tests** passed locally and on the live application.
+- Responsive regression covers **32 combinations**: widths 320, 390, 768 and
+  1280; light/dark themes; home, editor, recents and missing-document screens.
+- Checked maximum-length titles/names, open rename/search panels, invalid-title
+  errors, long recent links, empty/corrupt recents and the original editing,
+  collaboration, offline, download and navigation flows.
+- Keyboard Tab/Enter opens the native file picker with a visible focus ring.
+  Both create/import actions remain disabled while the import request is held,
+  and the imported text/title appear correctly after completion.
+- Targeted text contrast and page-overflow assertions pass. These are focused
+  UI checks, not a claim of full accessibility certification or physical-device
+  testing across every browser.
+- Deployment retained the existing database, took a pre-update snapshot, and
+  the existing title/body smoke document still matched after restart.

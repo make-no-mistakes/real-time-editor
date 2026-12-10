@@ -39,6 +39,8 @@ Disconnect one profile temporarily to demonstrate pending edits and convergence.
   together. Accepts UTF-8 (optional BOM), normalizes CRLF/CR to LF, and rejects
   binary controls, invalid encoding, files over 400,000 bytes or text over
   100,000 UTF-16 code units. A filename supplies the initial title (up to 120).
+  Create/import controls align on larger screens and stack on narrow screens.
+  Import supports Tab/Enter, a visible focus ring and the native file picker.
 - **Download .txt:** downloads the entire current body, even offscreen or
   unsaved/offline text, with a sanitized title-based filename. This is a local
   snapshot, not an ACK or a CRDT backup; it does not clear pending changes.

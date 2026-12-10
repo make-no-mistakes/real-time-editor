@@ -66,11 +66,14 @@ function App() {
       <div className="eyebrow">THINK TOGETHER. WRITE TOGETHER.</div>
       <h1>One document.<br />Every voice.</h1>
       <p>A focused space for shared notes, ideas, and live collaboration.<br />Create a draft and invite someone with a link.</p>
-      <button className="primary" disabled={busy} onClick={() => void create()}>{busy ? 'Creating...' : 'Create a document'}</button>
-      <label className="file-import">Import .txt
-        <input type="file" accept=".txt,text/plain" disabled={busy} onChange={(event) => void importFile(event)} />
-      </label>
-      <p className="help">Import creates a new shared document, never replaces an existing one.
+      <div className="create-actions">
+        <button className="primary" disabled={busy} onClick={() => void create()}>{busy ? 'Creating...' : 'Create a document'}</button>
+        <label className="file-import" aria-disabled={busy}>Import .txt
+          <input type="file" accept=".txt,text/plain" disabled={busy} aria-describedby="import-help"
+            onChange={(event) => void importFile(event)} />
+        </label>
+      </div>
+      <p className="help" id="import-help">Import creates a new shared document, never replaces an existing one.
         UTF-8 text only; up to 400,000 bytes and 100,000 characters. Use sample content only.</p>
       <div className="feature-grid">
         <article><h2>Write in sync</h2><p>Concurrent edits merge using the Yjs CRDT.</p></article>

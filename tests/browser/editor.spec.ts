@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 function documentText(editor: Locator) {
@@ -9,6 +9,40 @@ function documentText(editor: Locator) {
     copy.querySelectorAll('.cm-ySelectionCaret').forEach((cursor) => cursor.remove());
     return copy.textContent ?? '';
   }).join('\n'));
+}
+
+async function expectReadableLayout(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const failures = await page.locator('.hero > p, article p, .help, .document-toolbar, .saved, .pending, .recent-list span, footer, footer a, .error')
+    .evaluateAll((elements) => {
+      function rgb(color: string) {
+        const values = color.match(/[\d.]+/g)?.map(Number);
+        if (!values || values.length < 3) throw new Error(`Unsupported computed color: ${color}`);
+        return values;
+      }
+      function luminance(channels: number[]) {
+        return channels.slice(0, 3).reduce((sum, value, index) => {
+          const channel = value / 255;
+          const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+          return sum + linear * [0.2126, 0.7152, 0.0722][index]!;
+        }, 0);
+      }
+      return elements.flatMap((element) => {
+        let parent: Element | null = element;
+        while (parent) {
+          const background = rgb(getComputedStyle(parent).backgroundColor);
+          if (background.length === 3 || background[3] === 1) {
+            const a = luminance(rgb(getComputedStyle(element).color));
+            const b = luminance(background);
+            const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            return contrast >= 4.5 ? [] : [{ text: element.textContent?.slice(0, 60), contrast }];
+          }
+          parent = parent.parentElement;
+        }
+        throw new Error('Expected an opaque page background');
+      });
+    });
+  expect(failures).toEqual([]);
 }
 
 test('create/share, remote cursors, concurrent edits, offline merge and reopen', async ({ browser, page }) => {
@@ -266,5 +300,84 @@ test('Find/Replace and local Undo/Redo preserve remote edits and work on mobile 
     await expect(page.getByRole('textbox', { name: 'Replace', exact: true })).toBeVisible();
   } finally {
     await otherContext.close();
+  }
+});
+
+test('import is keyboard accessible and blocks duplicate actions while creating the document', async ({ page }) => {
+  await page.goto('/');
+  const create = page.locator('.create-actions > button');
+  const upload = page.getByLabel('Import .txt');
+  const captured: { route?: Route } = {};
+  await page.route('**/api/documents', (route) => { captured.route = route; });
+  try {
+    await create.focus();
+    await page.keyboard.press('Tab');
+    await expect(upload).toBeFocused();
+    await expect(page.locator('.file-import')).toHaveCSS('outline-style', 'solid');
+    const chooser = page.waitForEvent('filechooser');
+    await page.keyboard.press('Enter');
+    await (await chooser).setFiles({
+      name: 'Keyboard import.txt', mimeType: 'text/plain', buffer: Buffer.from('Imported with the keyboard.'),
+    });
+    await expect(create).toBeDisabled();
+    await expect(upload).toBeDisabled();
+    await expect.poll(() => Boolean(captured.route)).toBe(true);
+    if (!captured.route) throw new Error('Expected an import request');
+    await captured.route.continue();
+    delete captured.route;
+    await expect(page.getByRole('status')).toHaveText('Saved to server');
+    await expect(page.getByRole('heading', { name: 'Keyboard import' })).toBeVisible();
+    await expect.poll(() => documentText(page.getByRole('textbox', { name: 'Document content' })))
+      .toBe('Imported with the keyboard.');
+  } finally {
+    if (captured.route) await captured.route.abort();
+    await page.unroute('**/api/documents');
+  }
+});
+
+test('responsive UI keeps actions aligned and text readable across themes and long content', async ({ page }) => {
+  test.setTimeout(60_000);
+  const title = 'W'.repeat(120);
+  const created = await page.request.post('/api/documents', { data: { title, text: 'Responsive UI sample.' } });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [320, 390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'Recent on this browser' })).toBeVisible();
+      const create = await page.getByRole('button', { name: 'Create a document' }).boundingBox();
+      const upload = await page.locator('.file-import').boundingBox();
+      if (!create || !upload) throw new Error('Expected visible create/import controls');
+      expect(Math.abs(create.height - upload.height)).toBeLessThan(1);
+      if (width > 480) {
+        expect(Math.abs(create.y - upload.y)).toBeLessThan(1);
+      } else {
+        expect(upload.y).toBeGreaterThanOrEqual(create.y + create.height);
+        expect(Math.abs(create.x - upload.x)).toBeLessThan(1);
+        expect(Math.abs(create.width - upload.width)).toBeLessThan(1);
+      }
+      await expectReadableLayout(page);
+
+      await page.goto(`/d/${id}`);
+      await expect(page.getByRole('status')).toHaveText('Saved to server');
+      await page.getByLabel('Your name').fill('W'.repeat(32));
+      await expect(page.locator('.badge')).toHaveText('W'.repeat(32));
+      await page.getByRole('button', { name: 'Rename', exact: true }).click();
+      await page.getByLabel('Document title').fill('');
+      await page.getByRole('button', { name: 'Apply title' }).click();
+      await expect(page.getByRole('alert')).toContainText('Enter a title');
+      await page.getByRole('button', { name: 'Find / Replace', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: 'Replace', exact: true })).toBeVisible();
+      await expectReadableLayout(page);
+
+      await page.getByRole('link', { name: 'Back to home' }).click();
+      await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
+      await expectReadableLayout(page);
+      await page.goto('/d/00000000-0000-4000-8000-000000000001');
+      await expect(page.getByRole('alert')).toContainText('Document not found');
+      await expectReadableLayout(page);
+    }
   }
 });
