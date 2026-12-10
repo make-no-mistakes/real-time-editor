@@ -123,3 +123,97 @@ capacity blocks deployment, report the exact blocker rather than claiming succes
 | Honest save state | Delayed ACK, offline state, rejected writes and reconnect tests |
 | Benchmark | Checked-in measured report, rerunnable command and method |
 | Public demo | HTTPS and live multi-client/restart smoke checks |
+
+---
+
+# Release 2: document usability
+
+Status: finalized after one review; approved feature scope ready for implementation.
+
+## Current-feature review
+
+The existing application already provides shared document creation, CodeMirror
+plain-text editing, Yjs convergence, awareness/cursors, local keyboard undo,
+temporary offline editing, automatic reconnection, persisted-save ACKs, SQLite
+recovery, bounded requests, tests, benchmark and an HTTPS Azure demo.
+
+Observed gaps: all documents display "Untitled draft"; reopening requires
+remembering the link; there is no file import/download; Find/Replace and visible
+Undo/Redo are absent; autosave is implemented but not sufficiently explained.
+The existing save question is a discoverability issue, not evidence that
+persistence is broken.
+
+## Proposed and approved features
+
+| Candidate | User value / learning value | Decision |
+| --- | --- | --- |
+| Shared titles | Recognizable documents; concurrent metadata modeling | Add |
+| Searchable browser-local recents | Return to work without losing URLs; local-storage boundaries | Add |
+| UTF-8 text import and download | Start from files and retain local copies; validation and atomicity | Add |
+| Find/Replace and visible Undo/Redo | Practical editing; CRDT-aware transactions | Add |
+| Clear autosave guidance | Distinguish database persistence from local files | Add |
+| Authentication/private libraries | Changes the security and ownership model substantially | Defer |
+| History, rich text, comments, offline reload recovery | Outside the approved focused release | Defer |
+
+## Final implementation
+
+1. Titles: store an atomic, trimmed, 1..120-character title as
+   `Y.Map('metadata').get('title')`, synchronized and persisted with the text.
+   Submit renames explicitly; do not merge title keystrokes as body text.
+   Existing documents retain an "Untitled draft" display fallback without a
+   database migration or writing that fallback into the CRDT on every open.
+2. Recents: store up to 30 document IDs, titles and visit times in localStorage;
+   home-page search and remove-from-recents, without deleting server content.
+   Label this "Recent on this browser"; store no body text; refresh other tabs
+   via storage events. Show storage failures and an explicit reset action.
+3. Files: import a validated UTF-8 `.txt` into a new document; download current
+   text with a safe title-based filename. Limit file bytes to 400,000, body to
+   100,000 UTF-16 code units and CRDT state to 1 MiB. Strip a UTF-8 BOM, normalize
+   CRLF/CR to LF, reject malformed UTF-8/NUL/binary content, and validate on both
+   client and server. Persist initial title and body in one insert before
+   returning the new link; never overwrite a shared document during import.
+   Download the complete current Y.Text, including unsaved offline edits,
+   without clearing pending status or suggesting those edits reached the server.
+4. Tools: reuse CodeMirror search and Yjs undo; add accessible controls and
+   explicit autosave/download help. One Y.UndoManager owns body undo for both
+   keyboard and buttons. Remote edits, initial import and title renames must not
+   be undone by the local body Undo button. Find/Replace uses editor transactions,
+   not full-document replacement or DOM text scraping.
+5. Verify the full existing/new test suite, benchmark, deployment compatibility
+   and actual service restart. Deploy to the existing VM without new resources.
+
+Commit each numbered implementation task separately, with planning and final
+verification/deployment commits. Update this plan, the learning guide, README,
+verification report and directly affected operations notes.
+
+## Single review: findings, analysis and resolutions
+
+| Draft concern | Analysis | Final resolution |
+| --- | --- | --- |
+| Titles modeled like body text | Concurrent whole-name edits could create surprising mixed names; old clients have no title. | Use an atomic Y.Map value; deterministic Yjs conflict winner, explicit submit, read-only fallback for legacy documents. |
+| "My documents" sounds private | No authentication or ownership exists. A global listing exposes links. | Browser-local bookmarks only; never add a public list endpoint. Removal does not delete the document. |
+| Storage disabled/corrupt | LocalStorage can throw or contain invalid data. Silent defaults hide failure. | Validate versioned data, show errors, offer explicit reset, keep the editor usable. |
+| Import is create-then-edit | A disconnected browser could leave a blank document after reporting import success. | Validate and persist the initial state atomically on the server before HTTP 201. |
+| File extensions and size are insufficient validation | A `.txt` can contain binary bytes or malformed UTF-8; CodeMirror normalizes line endings. | Fatal UTF-8 decoding, NUL/control rejection, explicit byte/text/state bounds and canonical LF. |
+| Export viewed DOM text | Cursor labels and virtualized offscreen text would corrupt/truncate the file. | Export the underlying complete Y.Text snapshot, sanitize filename, revoke Blob URLs. |
+| Browser Undo or second history stack | Could replace whole text or erase collaborators' changes. | Reuse the binding's Yjs UndoManager and editor transaction origins. |
+| Manual Save button | Would imply autosave is absent or local download equals server persistence. | Keep ACK-based autosave; explain it beside status and separate Download .txt clearly. |
+| Deployment affects current documents | Existing database and shared links must survive. | No schema migration; preserve data directory, back up before update, verify an old link and restart after deployment. |
+
+This completes the one review pass for release 2; no additional feature scope
+is being added during implementation.
+
+## Release 2 acceptance checks
+
+- Legacy documents open unchanged; titles synchronize between peers, survive
+  reconnect/reopen/restart, and reject blank/oversized values without losing body text.
+- Recents persist through home/reload, filter by title, remove only local
+  bookmarks, update across tabs and fail visibly if storage is unavailable/corrupt.
+- Valid Unicode/empty text files import; malformed, binary and oversized inputs
+  are rejected without creating a document. Imported title/body are durable.
+- Download bytes equal the full current text, including offline pending edits,
+  even beyond the rendered viewport; filename cannot contain path separators.
+- Find/Replace edits synchronize; Undo/Redo reverses only local body changes.
+- Mobile and dark-theme controls remain accessible; autosave meaning is explicit.
+- All original integration/browser tests, benchmark and CI pass; live browser
+  checks, existing-link compatibility and service-restart persistence pass.

@@ -12,10 +12,16 @@
    the UI does not claim the edit is saved.
 5. Run the benchmark and explain what the numbers do and do not establish.
 6. Deploy one instance, restart it, and verify acknowledged content remains.
+7. Model shared titles separately from body text, then compare shared metadata
+   with browser-only recent-document bookmarks.
+8. Trace a text-file import from decoding/validation to one database insert;
+   contrast a local download with a server save ACK.
+9. Run Find/Replace and undo your edits while another collaborator is typing.
 
 ## Architecture in words
 
-Browser A and browser B each hold a Y.Doc containing a Y.Text. CodeMirror's
+Browser A and browser B each hold a Y.Doc containing a body Y.Text and a
+metadata Y.Map for the title. CodeMirror's
 Yjs binding translates editor transactions into CRDT operations and translates
 remote operations back into editor transactions. A WebSocket connection carries
 updates and ephemeral awareness. The server persists binary Yjs state in SQLite
@@ -213,6 +219,81 @@ Resume template (replace brackets only with actual measured results):
 
 Do not claim production traffic, private access, zero data loss under every
 failure, or metrics from an unexecuted benchmark.
+
+## Release 2: document usability and interview discussion
+
+The approved next release adds shared titles, searchable browser-local recents,
+UTF-8 `.txt` import/download, Find/Replace, visible Undo/Redo, and clearer
+autosave guidance. It does not add accounts, a public document directory,
+server deletion, rich text, history, or durable offline tab-reload recovery.
+
+### High-level implementation path
+
+1. Keep body edits in Y.Text; add atomic title values in Y.Map metadata.
+2. Derive a fallback for old documents rather than rewriting their stored state.
+3. Keep recent links in a bounded, versioned localStorage structure. Treat it
+   as a best-effort convenience, not an account library or authoritative database.
+4. Validate an entire import before creating one durable initial document.
+5. Download a snapshot of the Y.Text, not the editor DOM or the last saved copy.
+6. Route replace/undo/redo through CodeMirror and Yjs transaction history.
+7. Validate both the new features and the original distributed-system guarantees.
+
+**29. Why use Y.Map for titles but Y.Text for the body?**  
+Body text benefits from character/item-level merging. A rename is a whole-value
+decision: atomic map assignment avoids mixing fragments of concurrent names.
+Yjs deterministically chooses a winner for concurrent assignments; this is not
+a promise that the user's wall-clock-latest name always wins.
+
+**30. How can an existing document gain metadata without a SQL migration?**  
+SQLite stores the complete binary Y.Doc, so a new shared map fits within the
+existing BLOB. An absent title displays a fallback. Do not initialize a default
+on every replica: a late default write could compete with a real rename.
+
+**31. Are recent documents an authenticated library?**  
+No. They are bookmarks in the current browser profile: ID, cached title and visit
+time only. Clearing browser data loses them, another device does not see them,
+and any person using the same profile may see them. Removing a recent entry does
+not delete server data. No global document-list API is introduced.
+
+**32. What can go wrong with localStorage?**  
+Quota, denied access, corrupt data and concurrent tab writes. Validate stored
+data, report errors, provide an explicit reset, and refresh via storage events.
+Read/modify/write is not a cross-tab transaction, so recents are best-effort;
+document content and durability must never depend on this list.
+
+**33. Why import into a new document rather than replace the open one?**  
+Replacing a shared body could erase another person's ongoing work. A separate
+document avoids that ambiguity. Persist title and body together before returning
+success so a broken connection cannot leave a supposedly imported empty draft.
+
+**34. Why validate beyond the `.txt` extension?**  
+Extensions and MIME types are only hints. Decode UTF-8 in fatal mode, reject
+binary controls, and bound bytes, text length and final CRDT state. Strip a BOM
+and normalize CRLF/CR to LF because editor positions must refer to the same
+canonical text on every replica. Repeat server-side validation.
+
+**35. Is downloading the same as saving?**  
+No. Download creates a local plain-text snapshot, including pending offline
+edits. Saved to server requires a durable ACK. Download does not clear pending
+edits and does not include Yjs identity/history/metadata; importing it creates
+a new document, not a restored replica of the old one.
+
+**36. Why not download `innerText` from the editor?**  
+Editor DOM may contain remote-cursor names and only the visible viewport.
+Export the complete Y.Text instead, use a sanitized filename, and revoke the
+temporary Blob URL. Test file bytes, not just whether a download started.
+
+**37. How do Find/Replace and Undo preserve collaboration?**  
+CodeMirror replacements create normal editor transactions, which the Yjs
+binding translates into CRDT operations. A single Y.UndoManager tracks local
+body-edit origins for keyboard and buttons. It excludes remote updates,
+initial imported content and title renames; undo is not whole-document rollback.
+
+**38. What does validation of this release need beyond happy-path UI tests?**  
+Concurrent/offline titles, old-document compatibility, storage denial/corruption,
+malformed/oversized imports, export of unsaved/offscreen text, selective undo
+with remote edits, mobile layout, and restart persistence. The original ACK,
+offline-merge and process-crash tests remain regression gates.
 
 ## References
 
