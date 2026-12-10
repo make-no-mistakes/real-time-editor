@@ -25,6 +25,9 @@ Disconnect one profile temporarily to demonstrate pending edits and convergence.
 
 ## Document usability
 
+- **Back to home:** the editor header returns to the home page and its recent
+  documents list. Pending edits retain the browser's leave-page warning; wait
+  for Saved to server before leaving.
 - **Shared titles:** Rename submits a 1..120-character title to the same Yjs
   document/save pipeline as body edits. Concurrent renames resolve to one whole
   title, not a combination of words. Existing links remain valid.

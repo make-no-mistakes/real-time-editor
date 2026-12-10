@@ -153,3 +153,16 @@ active
 Browser inspection after restart showed the shared title, the exact sample body,
 one connected participant and **Saved to server**. Both application and Caddy
 services remained active.
+
+## Editor navigation follow-up
+
+The editor now has an explicit **Back to home** link next to Copy share link.
+It returns to the recent-documents list rather than relying on browser history.
+The existing pending-edit leave-page warning remains in effect.
+
+Verified on 2026-12-10: strict build and three focused browser cases passed both
+locally and against public HTTPS. Coverage includes home/recent-document
+round trips with saved text intact, returning from a missing-document page,
+mobile/dark layout without horizontal overflow, and dismissing navigation while
+offline without losing pending text. The existing title/body smoke document also
+remained unchanged after deployment.

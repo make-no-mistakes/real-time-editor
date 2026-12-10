@@ -53,13 +53,15 @@ html[data-theme="dark"] {
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--cp-bg); color: var(--cp-text); font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; }
 button, input { font: inherit; }
-button { cursor: pointer; border: 1px solid var(--cp-border); border-radius: 0.625rem; padding: 12px 20px; background: var(--cp-surface); color: var(--cp-text); font-weight: 600; }
-button:hover { border-color: var(--cp-accent); }
+button, .button-link { cursor: pointer; border: 1px solid var(--cp-border); border-radius: 0.625rem; padding: 12px 20px; background: var(--cp-surface); color: var(--cp-text); font-weight: 600; }
+button:hover, .button-link:hover { border-color: var(--cp-accent); }
+.button-link { display: inline-block; text-decoration: none; }
 button:disabled { opacity: 0.6; cursor: wait; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 4px; }
 a { color: var(--cp-link); }
 main { max-width: 1200px; margin: auto; padding: 0 40px; }
 header { min-height: 108px; display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--cp-border); }
+.document-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .brand { color: var(--cp-text); font-size: 24px; font-weight: 750; text-decoration: none; letter-spacing: -0.5px; }
 .brand span { display: block; font-size: 10px; font-weight: 600; letter-spacing: 2px; color: var(--cp-text-soft); margin-top: 6px; }
 .hero { padding: 72px 0 48px; }
@@ -127,10 +129,10 @@ footer span, footer a { display: block; }
 .cm-searchMatch-selected { background: var(--cp-highlight) !important; outline: 1px solid var(--cp-accent); }
 @media (max-width: 640px) {
   main { padding: 0 16px; }
-  header { min-height: 88px; }
+  header { min-height: 88px; flex-wrap: wrap; padding: 16px 0; }
   .brand { font-size: 20px; }
   .brand span { font-size: 8px; }
-  button { padding: 10px 12px; }
+  button, .button-link { padding: 10px 12px; }
   .hero { padding-top: 48px; }
   .feature-grid { grid-template-columns: 1fr; gap: 12px; margin-top: 40px; }
   .cm-editor { min-height: 360px; }

@@ -56,7 +56,10 @@ function App() {
   return <main>
     <header>
       <a className="brand" href="/">Shared Draft<span>REAL-TIME TEXT WORKSPACE</span></a>
-      {id && <button onClick={() => void share()}>{copied ? 'Link copied' : 'Copy share link'}</button>}
+      {id && <nav className="document-actions" aria-label="Document navigation">
+        <a className="button-link" href="/">Back to home</a>
+        <button onClick={() => void share()}>{copied ? 'Link copied' : 'Copy share link'}</button>
+      </nav>}
     </header>
     {error && <div className="error" role="alert">{error}</div>}
     {!id ? <><section className="hero">

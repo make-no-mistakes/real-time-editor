@@ -81,6 +81,11 @@ test('mobile layout, dark theme and missing document errors', async ({ page }) =
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.goto('/d/00000000-0000-4000-8000-000000000001');
   await expect(page.getByRole('alert')).toContainText('Document not found');
+  await expect(page.getByRole('link', { name: 'Back to home' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('link', { name: 'Back to home' }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('button', { name: 'Create a document' })).toBeVisible();
 });
 
 test('recent links are searchable, refresh across tabs and removal never deletes a document', async ({ page, context }) => {
@@ -98,17 +103,58 @@ test('recent links are searchable, refresh across tabs and removal never deletes
   await page.keyboard.insertText('Content must survive removing the bookmark.');
   await expect(page.getByRole('status')).toHaveText('Saved to server');
   await expect(home.getByRole('link', { name: 'Meeting notes', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: /^Shared Draft/ }).click();
+  await page.getByRole('link', { name: 'Back to home' }).click();
+  await expect(page).toHaveURL('/');
   await page.getByLabel('Search recent documents').fill('missing');
   await expect(page.getByText('No matching recent documents.')).toBeVisible();
   await page.getByLabel('Search recent documents').fill('MEETING');
   await expect(page.getByRole('link', { name: 'Meeting notes', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Meeting notes', exact: true }).click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  await expect.poll(() => documentText(editor)).toBe('Content must survive removing the bookmark.');
+  await page.getByRole('link', { name: 'Back to home' }).click();
   await home.getByRole('button', { name: 'Remove Meeting notes from recents' }).click();
   await expect(page.getByRole('link', { name: 'Meeting notes', exact: true })).toHaveCount(0);
   await page.goto(url);
   await expect(page.getByRole('status')).toHaveText('Saved to server');
   await expect.poll(() => documentText(editor)).toBe('Content must survive removing the bookmark.');
   await home.close();
+});
+
+test('Back to home preserves the pending-edit warning on mobile', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create a document' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  const url = page.url();
+  const home = page.getByRole('link', { name: 'Back to home' });
+  await expect(home).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy share link' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.setOffline(true);
+  await expect(page.getByRole('status')).toContainText('Offline');
+  const editor = page.getByRole('textbox', { name: 'Document content' });
+  await editor.click();
+  await page.keyboard.insertText('Keep this pending draft.');
+  const warning = page.waitForEvent('dialog');
+  const navigation = home.click();
+  const dialog = await warning;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await navigation;
+  await expect(page).toHaveURL(url);
+  await expect.poll(() => documentText(editor)).toBe('Keep this pending draft.');
+  await expect(page.getByRole('status')).toContainText('1 pending changes');
+  await context.setOffline(false);
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  await home.click();
+  await expect(page).toHaveURL('/');
+  await page.getByRole('link', { name: 'Untitled draft', exact: true }).click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  await expect.poll(() => documentText(editor)).toBe('Keep this pending draft.');
 });
 
 test('corrupt or blocked recent storage is visible without preventing server saves', async ({ page }) => {
