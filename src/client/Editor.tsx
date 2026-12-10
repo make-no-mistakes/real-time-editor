@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { defaultKeymap } from '@codemirror/commands';
+import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
+import * as Y from 'yjs';
 import { CollaborationProvider } from './provider.ts';
 import type { SyncStatus } from './provider.ts';
 import { DEFAULT_TITLE, getDocumentTitle, MAX_TITLE_LENGTH, titleSchema } from '../shared/document.ts';
@@ -12,6 +14,9 @@ import { downloadText } from './text-files.ts';
 export function Editor({ id, initialState }: { id: string; initialState: string }) {
   const container = useRef<HTMLDivElement>(null);
   const provider = useRef<CollaborationProvider | null>(null);
+  const editorView = useRef<EditorView | null>(null);
+  const undoManager = useRef<Y.UndoManager | null>(null);
+  const [history, setHistory] = useState({ undo: false, redo: false });
   const [status, setStatus] = useState<SyncStatus>({ phase: 'connecting', pending: 0, error: '' });
   const [characters, setCharacters] = useState(0);
   const [name, setName] = useState(() => `Guest ${Math.floor(Math.random() * 9000) + 1000}`);
@@ -51,6 +56,12 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
     window.addEventListener('beforeunload', beforeUnload);
     if (!navigator.onLine) online();
     const text = connection.doc.getText('content');
+    const manager = new Y.UndoManager(text, { trackedOrigins: new Set() });
+    undoManager.current = manager;
+    const updateHistory = () => setHistory({ undo: manager.canUndo(), redo: manager.canRedo() });
+    for (const event of ['stack-item-added', 'stack-item-popped', 'stack-cleared', 'stack-item-updated'] as const) {
+      manager.on(event, updateHistory);
+    }
     connection.doc.on('update', () => setCharacters(text.length));
     setCharacters(text.length);
     const view = new EditorView({
@@ -59,17 +70,22 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
         doc: text.toString(),
         extensions: [
           lineNumbers(), EditorView.lineWrapping,
-          keymap.of([...yUndoManagerKeymap, ...defaultKeymap]),
-          yCollab(text, connection.awareness),
+          search({ top: true }),
+          keymap.of([...yUndoManagerKeymap,
+            { key: 'Mod-f', run: (view) => { manager.stopCapturing(); return openSearchPanel(view); } },
+            ...searchKeymap, ...defaultKeymap]),
+          yCollab(text, connection.awareness, { undoManager: manager }),
           EditorView.contentAttributes.of({ 'aria-label': 'Document content', spellcheck: 'true' }),
         ],
       }),
     });
+    editorView.current = view;
     return () => {
       window.removeEventListener('online', online);
       window.removeEventListener('offline', online);
       window.removeEventListener('beforeunload', beforeUnload);
-      view.destroy(); connection.destroy(); provider.current = null;
+      view.destroy(); manager.destroy(); connection.destroy();
+      provider.current = null; editorView.current = null; undoManager.current = null;
     };
   }, [id, initialState]);
   const statusText = {
@@ -125,6 +141,18 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
     {(status.phase === 'error' || status.phase === 'offline') &&
       <p><button onClick={() => provider.current?.retry()}>Retry connection</button></p>}
     <div className="editing-tools" aria-label="Editing tools">
+      <button disabled={!history.undo} title="Undo your last text edit (Ctrl/Cmd+Z)" onClick={() => {
+        undoManager.current?.undo(); editorView.current?.focus();
+      }}>Undo</button>
+      <button disabled={!history.redo} title="Redo your text edit (Ctrl/Cmd+Shift+Z)" onClick={() => {
+        undoManager.current?.redo(); editorView.current?.focus();
+      }}>Redo</button>
+      <button onClick={() => {
+        if (editorView.current) {
+          undoManager.current?.stopCapturing();
+          openSearchPanel(editorView.current);
+        }
+      }}>Find / Replace</button>
       <button onClick={() => {
         try {
           if (!provider.current) throw new Error('Document is not ready to download.');
@@ -136,7 +164,10 @@ export function Editor({ id, initialState }: { id: string; initialState: string 
         }
       }}>Download .txt</button>
     </div>
-    <p className="help">Download saves the current text to a local file, including pending edits. It does not mark them saved to the server.</p>
+    <p className="help"><strong>Autosave is on.</strong> No Save button is needed.
+      Wait for &quot;Saved to server&quot; before closing. Keep the share link or find it in Recent on this browser.</p>
+    <p className="help">Download saves the current text to a local file, including pending edits. It does not mark them saved to the server.
+      Undo/Redo affects your text edits, not collaborators' edits or title changes.</p>
     {fileError && <p className="error" role="alert">{fileError}</p>}
     <div className="document-toolbar"><span className={status.phase === 'saved' ? 'saved' : 'pending'} role="status">{statusText}</span><span>{characters.toLocaleString()} characters</span></div>
     <div className="editor" ref={container} />

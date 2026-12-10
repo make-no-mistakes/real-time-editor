@@ -166,3 +166,59 @@ test('UTF-8 import persists a new document and download includes complete offscr
   await page.context().setOffline(false);
   await expect(page.getByRole('status')).toHaveText('Saved to server');
 });
+
+test('Find/Replace and local Undo/Redo preserve remote edits and work on mobile in dark mode', async ({ browser, page }) => {
+  const created = await page.request.post('/api/documents', { data: { title: 'Tool demo', text: 'alpha alpha' } });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  await page.goto(`/d/${id}`);
+  await expect(page.getByRole('status')).toHaveText('Saved to server');
+  await expect(page.getByText('Autosave is on.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  const url = page.url();
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  try {
+    await other.goto(url);
+    await expect(other.getByRole('status')).toHaveText('Saved to server');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await page.getByLabel('Document title').fill('Tools renamed');
+    await page.getByRole('button', { name: 'Apply title' }).click();
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+    const a = page.getByRole('textbox', { name: 'Document content' });
+    const b = other.getByRole('textbox', { name: 'Document content' });
+    await a.press('ControlOrMeta+End');
+    await page.keyboard.insertText(' LOCAL');
+    await expect.poll(() => documentText(b)).toBe('alpha alpha LOCAL');
+    await b.press('ControlOrMeta+End');
+    await other.keyboard.insertText(' REMOTE');
+    await expect.poll(() => documentText(a)).toBe('alpha alpha LOCAL REMOTE');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => documentText(b)).toBe('alpha alpha REMOTE');
+    await expect(page.getByRole('heading', { name: 'Tools renamed' })).toBeVisible();
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect.poll(() => documentText(b)).toBe('alpha alpha LOCAL REMOTE');
+    await page.getByRole('button', { name: 'Find / Replace', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Find', exact: true }).fill('alpha');
+    await page.getByRole('textbox', { name: 'Replace', exact: true }).fill('beta');
+    await page.getByRole('button', { name: 'replace all', exact: true }).click();
+    await expect.poll(() => documentText(b)).toBe('beta beta LOCAL REMOTE');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(() => documentText(b)).toBe('alpha alpha LOCAL REMOTE');
+    await a.press('ControlOrMeta+Shift+Z');
+    await expect.poll(() => documentText(b)).toBe('beta beta LOCAL REMOTE');
+    await page.getByRole('button', { name: 'close', exact: true }).click();
+    await a.press('ControlOrMeta+f');
+    await expect(page.getByRole('textbox', { name: 'Find', exact: true })).toBeFocused();
+    await expect(page.getByRole('status')).toHaveText('Saved to server');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${url}?clawpilotTheme=dark`);
+    await expect(page.getByRole('status')).toHaveText('Saved to server');
+    await page.getByRole('button', { name: 'Find / Replace', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByRole('textbox', { name: 'Replace', exact: true })).toBeVisible();
+  } finally {
+    await otherContext.close();
+  }
+});

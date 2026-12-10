@@ -115,6 +115,16 @@ footer span, footer a { display: block; }
 .file-import { display: inline-flex; flex-direction: column; gap: 8px; margin: 16px 0 0 16px; max-width: 100%; font-size: 13px; vertical-align: middle; }
 .file-import input { padding: 8px; max-width: 100%; }
 .editing-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.editing-tools button:disabled { cursor: not-allowed; }
+.cm-panels { background: var(--cp-bg-elevated) !important; color: var(--cp-text) !important; }
+.cm-panels-top { border-bottom-color: var(--cp-border) !important; }
+.cm-panel.cm-search { padding: 12px 32px 12px 12px !important; line-height: 2; }
+.cm-search input { max-width: 100%; }
+.cm-search input[type="checkbox"] { accent-color: var(--cp-accent); }
+.cm-search .cm-textfield { background: var(--cp-surface); color: var(--cp-text); border: 1px solid var(--cp-border); border-radius: 0.625rem; }
+.cm-search .cm-button { background: var(--cp-surface); color: var(--cp-text); border: 1px solid var(--cp-border); border-radius: 0.625rem; font: inherit; margin: 4px; padding: 4px 8px; }
+.cm-searchMatch { background: var(--cp-accent-soft) !important; }
+.cm-searchMatch-selected { background: var(--cp-highlight) !important; outline: 1px solid var(--cp-accent); }
 @media (max-width: 640px) {
   main { padding: 0 16px; }
   header { min-height: 88px; }

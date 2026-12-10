@@ -39,6 +39,13 @@ Disconnect one profile temporarily to demonstrate pending edits and convergence.
 - **Download .txt:** downloads the entire current body, even offscreen or
   unsaved/offline text, with a sanitized title-based filename. This is a local
   snapshot, not an ACK or a CRDT backup; it does not clear pending changes.
+- **Find / Replace:** opens CodeMirror's search panel (also Ctrl/Cmd+F).
+  Replace operations synchronize like ordinary edits.
+- **Undo / Redo:** buttons and keyboard shortcuts share one Yjs history for
+  local body edits. They do not roll back remote contributions or title renames.
+  Initial imported content is not an edit in your new tab's undo history.
+- **Autosave guidance:** the editor explains that no manual Save button is
+  needed and that a local download is distinct from a durable server save.
 
 ## Local development
 
