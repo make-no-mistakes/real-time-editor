@@ -28,6 +28,8 @@ export function createApp(options: { database: string; staticDir?: string }) {
   let created = 0;
   let windowStart = Date.now();
   app.post('/api/documents', (req, res) => {
+    const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || req.headers['transfer-encoding'] !== undefined;
+    if (hasBody && !req.is('application/json')) throw new AppError(415, 'Use application/json to import a document.');
     const initial = createDocumentSchema.safeParse(req.body ?? {});
     if (!initial.success) throw new AppError(400, initial.error.issues[0]?.message ?? 'Invalid initial document.');
     if (Date.now() - windowStart >= 60_000) {
@@ -48,9 +50,12 @@ export function createApp(options: { database: string; staticDir?: string }) {
   app.get('/{*path}', (_req, res) => res.sendFile(resolve(staticDir, 'index.html')));
   const onError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
     console.error('request_failed', error);
-    const status = error instanceof AppError ? error.status : error instanceof ZodError ? 400 : 500;
+    const bodyError = typeof error === 'object' && error !== null && 'type' in error ? error.type : undefined;
+    const status = error instanceof AppError ? error.status :
+      bodyError === 'entity.too.large' ? 413 : error instanceof ZodError || bodyError === 'entity.parse.failed' ? 400 : 500;
     res.status(status).json({
       error: error instanceof AppError ? error.message :
+        status === 413 ? 'Request body is too large.' :
         status === 400 ? 'Invalid request.' : 'Server operation failed. Changes may not be saved.',
     });
   };

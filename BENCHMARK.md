@@ -65,3 +65,20 @@ performance. It is not a capacity limit, stress test, production SLO or proof
 of multi-region scalability. Concurrent delete/offline correctness is covered
 by tests; the benchmark workload itself is insert-only. Reruns vary with machine
 and filesystem activity.
+
+## Release 2 regression run
+
+Run: **2026-12-10T07:53:15.064Z**, with the same machine, Node version, parameters
+and measurement method as the baseline above. This checks that the usability
+release preserves the synchronization path; it is not an optimization claim.
+
+- 3 clients; 10,000 initial / 10,800 final characters; 100 eight-character edits.
+- Target 20 aggregate edits/second; achieved **20.14**.
+- Elapsed **4,965.82 ms**; replicas and stored state identical.
+
+| Latency (ms) | p50 | p95 | p99 | max |
+| --- | ---: | ---: | ---: | ---: |
+| All-replica convergence | 6.76 | 8.49 | 9.80 | 24.92 |
+| Persistence acknowledgement | 6.84 | 8.57 | 9.86 | 24.99 |
+
+These remain laptop loopback measurements, not live Azure/WAN latency.

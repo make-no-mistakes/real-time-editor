@@ -81,3 +81,48 @@ The MVP is a single instance without a high-availability or backup guarantee.
 Unsaved edits survive connection loss, not an offline tab close/reload.
 Document links provide no authenticated privacy. The public demo is deliberately
 bounded and must contain only non-sensitive sample data.
+
+---
+
+## Release 2: complete application regression
+
+Local verification on 2026-12-10:
+
+| Check | Result |
+| --- | --- |
+| Strict TypeScript and production build | Passed |
+| Unit/integration tests, including all original tests | 18 passed |
+| Complete Chromium suite against local production build | 6 passed |
+| Disk-backed benchmark regression | Passed; replicas and persisted state identical |
+| Live deployment, old links, restart and final CI | Pending release deployment |
+
+New checks cover atomic metadata renames (including offline conflicts), legacy
+documents, rejected titles, persisted title recovery after process termination,
+capped/versioned recent links, search/removal/cross-tab refresh, storage denial
+and corruption, valid/empty/Unicode imports, malformed encoding/binary/size
+rejection, atomic initial persistence, safe filenames, full offscreen downloads,
+pending offline downloads, Find/Replace, selective local Undo/Redo, and mobile
+dark-theme search controls.
+
+### Findings addressed during this release
+
+- **Invalid HTTP import content type:** a request with an unparsed text/plain
+  body initially returned 201 and created a blank draft. A regression test
+  reproduced this (`201 !== 415`). Nonempty imports now require application/json;
+  malformed JSON returns 400 and oversized request bodies return 413. Empty
+  legacy document-creation requests still work.
+- **UTF-8/BOM handling:** strip the file's BOM once during decoding; make shared
+  newline normalization idempotent. A test preserves a real leading U+FEFF after
+  the initial BOM rather than stripping content repeatedly during validation.
+- **Browser test fidelity:** wait until the target line is rendered after a
+  virtualized-editor jump, use Enter for newline insertion, and send an actual
+  shifted uppercase Z for Ctrl/Cmd+Shift+Z. Download assertions compare exact
+  file bytes, and keyboard assertions verify the shared undo history.
+- **Privacy and persistence boundaries:** no global document-list or deletion
+  endpoint was added. LocalStorage errors remain visible without blocking
+  server persistence. Downloading pending text does not clear pending status.
+
+The current bundle is approximately **719 kB minified / 224 kB gzip**; the
+non-fatal bundle-size warning remains documented rather than hidden.
+Release 2 benchmark p95 is **8.49 ms** convergence / **8.57 ms** persistence ACK
+on the development laptop; see [methodology and results](BENCHMARK.md).

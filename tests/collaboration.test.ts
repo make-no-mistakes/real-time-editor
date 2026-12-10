@@ -133,6 +133,18 @@ test('HTTP import validates at the boundary and returns already-persisted title 
   const server = await startServer();
   const doc = new Y.Doc();
   try {
+    const wrongType = await fetch(`${server.url}/api/documents`, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'not a JSON import',
+    });
+    assert.equal(wrongType.status, 415);
+    const malformed = await fetch(`${server.url}/api/documents`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{broken',
+    });
+    assert.equal(malformed.status, 400);
+    const oversized = await fetch(`${server.url}/api/documents`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'x'.repeat(1_600_000) }),
+    });
+    assert.equal(oversized.status, 413);
     const create = (body: unknown) => fetch(`${server.url}/api/documents`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
